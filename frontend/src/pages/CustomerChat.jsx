@@ -14,7 +14,7 @@ export default function CustomerChat() {
   const bottomRef = useRef(null);
 
   useEffect(() => {
-    axios.get(`http://localhost:5000/api/cafes/${slug}`).then((res) => {
+    axios.get(`https://website-builder-122.onrender.com/api/cafes/${slug}`).then((res) => {
       const data = res.data;
       setCafe(data);
       setMessages([
@@ -40,7 +40,7 @@ export default function CustomerChat() {
     setLoading(true);
 
     try {
-      const res = await axios.post('http://localhost:5000/api/chat', {
+      const res = await axios.post('https://website-builder-122.onrender.com/api/chat', {
         messages: updated,
         cafeSlug: cafe.slug
       });

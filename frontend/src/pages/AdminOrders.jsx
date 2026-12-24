@@ -16,8 +16,8 @@ import {
 } from 'lucide-react';
 import './AdminOrders.css';
 
-const ORDERS_API = 'http://localhost:5000/api/orders';
-const UPLOAD_API = 'http://localhost:5000/api/upload';
+const ORDERS_API = 'https://website-builder-122.onrender.com/api/orders';
+const UPLOAD_API = 'https://website-builder-122.onrender.com/upload';
 
 export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   const [orders, setOrders] = useState([]);
@@ -70,7 +70,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   }, []);
 
   const handleLogout = async () => {
-    await axios.post('http://localhost:5000/api/auth/logout', {}, { withCredentials: true }).catch(() => {});
+    await axios.post('https://website-builder-122.onrender.com/api/auth/logout', {}, { withCredentials: true }).catch(() => {});
     if (onLogout) onLogout();
   };
 
@@ -135,7 +135,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   const saveMenuToDB = async (updatedMenu) => {
     setMenu(updatedMenu);
     const res = await axios.put(
-      'http://localhost:5000/api/cafes/menu',
+      'https://website-builder-122.onrender.com/api/cafes/menu',
       { menu: updatedMenu },
       { withCredentials: true }
     );

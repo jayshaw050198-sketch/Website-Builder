@@ -8,13 +8,15 @@ import AdminLogin from './pages/AdminLogin';
 import OrderTracking from './pages/OrderTracking';
 import RiderTracker from './pages/RiderTracker';
 
+const API_URL = 'https://website-builder-122.onrender.com';
+
 function ProtectedAdminRoute() {
   const [status, setStatus] = useState('checking'); // checking | guest | setup | authed
   const [business, setBusiness] = useState(null);
 
   useEffect(() => {
     axios
-      .get('http://localhost:5000/api/auth/me', { withCredentials: true })
+      .get('https://website-builder-122.onrender.com/api/auth/me' ,{ withCredentials: true })
       .then((res) => {
         if (res.data.needsSetup) {
           setStatus('setup');

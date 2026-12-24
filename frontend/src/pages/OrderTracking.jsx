@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import { CheckCircle2, Clock, Truck, PackageCheck, Phone, MapPin, ArrowLeft } from 'lucide-react';
 
-const TRACK_API = 'http://localhost:5000/api/track';
+const TRACK_API = 'https://website-builder-122.onrender.com/api/track';
 
 const STEPS = [
   { key: 'new', label: 'Order Received by Kitchen', icon: Clock },

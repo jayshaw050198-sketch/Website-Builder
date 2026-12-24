@@ -11,7 +11,7 @@ export default function CafeDirectory() {
 
   useEffect(() => {
     axios
-      .get('http://localhost:5000/api/cafes')
+      .get('https://website-builder-122.onrender.com/api/cafes')
       .then((res) => setCafes(Array.isArray(res.data) ? res.data : []))
       .finally(() => setLoading(false));
   }, []);

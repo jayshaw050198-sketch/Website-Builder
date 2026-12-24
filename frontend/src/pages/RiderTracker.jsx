@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { Navigation, CheckCircle2, Phone, MapPin } from 'lucide-react';
 
-const TRACK_API = 'http://localhost:5000/api/track';
+const TRACK_API = 'https://website-builder-122.onrender.com/api/track';
 
 export default function RiderTracker() {
   const { orderId } = useParams();

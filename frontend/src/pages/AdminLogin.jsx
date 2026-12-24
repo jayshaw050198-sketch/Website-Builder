@@ -3,8 +3,8 @@ import axios from 'axios';
 import { ShieldCheck, User, Lock, Eye, EyeOff, ArrowRight, Store, KeyRound, ImagePlus } from 'lucide-react';
 import './AdminLogin.css';
 
-const AUTH_API = 'http://localhost:5000/api/auth';
-const UPLOAD_API = 'http://localhost:5000/api/upload';
+const AUTH_API = 'https://website-builder-122.onrender.com/api/auth';
+const UPLOAD_API = 'https://website-builder-122.onrender.com/api/upload';
 
 export default function AdminLogin({ initialStep = 'login', onSuccess }) {
   const [step, setStep] = useState(initialStep); // 'login' | 'setup' | 'founder'
