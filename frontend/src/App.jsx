@@ -1,0 +1,107 @@
+import { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
+import axios from 'axios';
+import CafeDirectory from './pages/CafeDirectory';
+import CustomerChat from './pages/CustomerChat';
+import AdminOrders from './pages/AdminOrders';
+import AdminLogin from './pages/AdminLogin';
+import OrderTracking from './pages/OrderTracking';
+import RiderTracker from './pages/RiderTracker';
+
+function ProtectedAdminRoute() {
+  const [status, setStatus] = useState('checking'); // checking | guest | setup | authed
+  const [business, setBusiness] = useState(null);
+
+  useEffect(() => {
+    axios
+      .get('http://localhost:5000/api/auth/me', { withCredentials: true })
+      .then((res) => {
+        if (res.data.needsSetup) {
+          setStatus('setup');
+        } else {
+          setBusiness(res.data.business);
+          setStatus('authed');
+        }
+      })
+      .catch(() => setStatus('guest'));
+  }, []);
+
+  if (status === 'checking') {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', fontWeight: 600 }}>
+        Verifying Owner Session...
+      </div>
+    );
+  }
+
+  if (status === 'guest' || status === 'setup') {
+    return (
+      <AdminLogin
+        initialStep={status === 'setup' ? 'setup' : 'login'}
+        onSuccess={(biz) => {
+          setBusiness(biz);
+          setStatus('authed');
+        }}
+      />
+    );
+  }
+
+  return (
+    <AdminOrders
+      business={business}
+      onBusinessUpdate={setBusiness}
+      onLogout={() => {
+        setBusiness(null);
+        setStatus('guest');
+      }}
+    />
+  );
+}
+
+function FloatingNav() {
+  const { pathname } = useLocation();
+
+  // Hide the owner switcher on customer tracking & rider GPS screens
+  if (pathname.startsWith('/track/') || pathname.startsWith('/rider/')) {
+    return null;
+  }
+
+  const isAdmin = pathname === '/admin';
+  return (
+    <Link
+      to={isAdmin ? '/' : '/admin'}
+      style={{
+        position: 'fixed',
+        bottom: '16px',
+        right: '16px',
+        padding: '10px 16px',
+        borderRadius: '999px',
+        backgroundColor: '#FFFFFF',
+        color: '#111111',
+        border: '1.5px solid #C59B27',
+        fontSize: '12px',
+        fontWeight: '700',
+        textDecoration: 'none',
+        zIndex: 100,
+        boxShadow: '0 8px 24px rgba(17, 17, 17, 0.12)'
+      }}
+    >
+      {isAdmin ? '← All Cafés' : 'Owner Admin →'}
+    </Link>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<CafeDirectory />} />
+        <Route path="/admin" element={<ProtectedAdminRoute />} />
+        <Route path="/track/:orderId" element={<OrderTracking />} />
+        <Route path="/rider/:orderId" element={<RiderTracker />} />
+        <Route path="/:slug" element={<CustomerChat />} />
+      </Routes>
+      <FloatingNav />
+    </BrowserRouter>
+  );
+}

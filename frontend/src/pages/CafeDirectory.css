@@ -1,0 +1,232 @@
+.dir-page {
+  min-height: 100vh;
+  background-color: var(--bg-ivory);
+  color: var(--text-black);
+}
+
+.dir-navbar {
+  background-color: var(--surface-white);
+  border-bottom: 1px solid var(--border-light);
+  padding: 16px 24px;
+}
+
+.dir-nav-inner {
+  max-width: 1140px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dir-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dir-logo {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.dir-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background-color: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  color: var(--gold-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dir-hero {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 20px 28px;
+  text-align: center;
+  animation: fadeSlideUp 0.45s ease-out;
+}
+
+.dir-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.6px;
+  color: var(--gold-dark);
+}
+
+.dir-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 36px;
+  font-weight: 700;
+  margin-top: 8px;
+  line-height: 1.2;
+}
+
+.dir-search-box {
+  position: relative;
+  max-width: 520px;
+  margin: 24px auto 0;
+  display: flex;
+  align-items: center;
+}
+
+.dir-search-icon {
+  position: absolute;
+  left: 18px;
+  color: var(--gold-dark);
+}
+
+.dir-search-input {
+  width: 100%;
+  padding: 15px 20px 15px 46px;
+  border-radius: 999px;
+  border: 1.5px solid var(--gold-border);
+  background-color: var(--surface-white);
+  color: var(--text-black);
+  font-size: 14px;
+  outline: none;
+  box-shadow: var(--shadow-card);
+  transition: 0.2s;
+}
+
+.dir-search-input:focus {
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 0 4px rgba(197, 155, 39, 0.14);
+}
+
+.dir-main {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 16px 20px 60px;
+}
+
+.dir-empty {
+  text-align: center;
+  padding: 48px 20px;
+  background-color: var(--surface-white);
+  border: 1px dashed var(--gold-border);
+  border-radius: 24px;
+  color: var(--text-muted);
+}
+
+.dir-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 20px;
+}
+
+.cafe-card {
+  background-color: var(--surface-white);
+  border: 1px solid var(--gold-border);
+  border-radius: 24px;
+  padding: 24px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  animation: fadeSlideUp 0.4s ease-out;
+  transition: all 0.25s ease;
+}
+
+.cafe-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--gold-primary);
+  box-shadow: var(--shadow-luxury);
+}
+
+.cafe-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.cafe-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-dark);
+  background-color: var(--gold-soft);
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.cafe-dish-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cafe-card-name {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-black);
+}
+
+.cafe-card-details {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.cafe-card-details p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cafe-perk-box {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: #fbf6e9;
+  border: 1px solid var(--gold-border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-black);
+}
+
+.cafe-order-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #111111, #262015);
+  border: 1px solid var(--gold-primary);
+  color: #e5c158;
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: 0.25s;
+}
+
+.cafe-order-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(197, 155, 39, 0.25);
+}
+
+@media (max-width: 600px) {
+  .dir-badge {
+    display: none;
+  }
+  .dir-title {
+    font-size: 28px;
+  }
+}

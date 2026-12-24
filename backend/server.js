@@ -1,0 +1,36 @@
+const dns = require('dns');
+dns.setDefaultResultOrder('ipv4first');
+require('dotenv').config();
+
+const express = require('express');
+const mongoose = require('mongoose');
+const cors = require('cors');
+const cookieParser = require('cookie-parser');
+const helmet = require('helmet');
+const path = require('path');
+
+const app = express();
+
+// Allow frontend on port 5173 to load images from /uploads
+app.use(helmet({ crossOriginResourcePolicy: false }));
+app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:5174'], credentials: true }));
+app.use(express.json());
+app.use(cookieParser());
+
+// Serve uploaded images publicly
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Routes
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/cafes', require('./routes/cafes'));
+app.use('/api/chat', require('./routes/chat'));
+app.use('/api/orders', require('./routes/orders'));
+app.use('/api/upload', require('./routes/upload'));
+app.use('/api/track', require('./routes/tracking'));
+
+
+const PORT = process.env.PORT || 5000;
+mongoose.connect(process.env.MONGO_URI).then(() => {
+  console.log('✅ MongoDB Connected');
+  app.listen(PORT, () => console.log(`🚀 Server running on http://localhost:${PORT}`));
+});
