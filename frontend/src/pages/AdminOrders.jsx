@@ -17,7 +17,7 @@ import {
 import './AdminOrders.css';
 
 const ORDERS_API = 'https://website-builder-122.onrender.com/api/orders';
-const UPLOAD_API = 'https://website-builder-122.onrender.com/upload';
+// const UPLOAD_API = 'https://website-builder-122.onrender.com/upload';
 
 export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   const [orders, setOrders] = useState([]);
@@ -158,15 +158,29 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
       let imageUrl =
         'https://unsplash.com';
 
-      if (dishFile) {
-        const formData = new FormData();
-        formData.append('image', dishFile);
-        const uploadRes = await axios.post(UPLOAD_API, formData, {
-          withCredentials: true,
-          headers: { 'Content-Type': 'multipart/form-data' }
+
+        if (dishFile) {
+        if (dishFile.size > 5 * 1024 * 1024) {
+          alert('Please select an image smaller than 5 MB.');
+          return;
+        }
+        imageUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(dishFile);
         });
-        imageUrl = uploadRes.data.imageUrl;
       }
+
+      // if (dishFile) {
+      //   const formData = new FormData();
+      //   formData.append('image', dishFile);
+      //   const uploadRes = await axios.post(UPLOAD_API, formData, {
+      //     withCredentials: true,
+      //     headers: { 'Content-Type': 'multipart/form-data' }
+      //   });
+      //   imageUrl = uploadRes.data.imageUrl;
+      // }
 
       const updated = [
         ...menu,
