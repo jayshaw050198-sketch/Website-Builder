@@ -151,8 +151,11 @@ router.patch("/:orderId/status", requireAdmin, async (req, res) => {
 router.post("/:orderId/dispatch-rider", requireAdmin, async (req, res) => {
   try {
     const { orderId } = req.params;
-    const origin = req.body.origin || "https://website-builder-1-fmlx.onrender.com";
     const rawRider = String(req.body.riderPhone || "").replace(/\D/g, "").slice(-10);
+
+    if (rawRider.length !== 10) {
+      return res.status(400).json({ error: "Valid 10-digit rider mobile number is required." });
+    }
 
     const conditions = getCafeScope(req);
     if (conditions.length === 0) {
@@ -160,27 +163,26 @@ router.post("/:orderId/dispatch-rider", requireAdmin, async (req, res) => {
     }
 
     const order = await Order.findOne({ _id: orderId, $or: conditions });
-    if (!order) return res.status(404).json({ error: "Order not found for this cafe." });
+    if (!order) {
+      return res.status(404).json({ error: "Order not found for this cafe." });
+    }
 
-    if (rawRider.length === 10) order.riderPhone = rawRider;
+    order.riderPhone = rawRider;
 
     const customerLocation = await geocodeAddress(order.address || "");
-    if (customerLocation) order.customerLocation = customerLocation;
+    if (customerLocation && order.schema.path("customerLocation.lat")) {
+      order.customerLocation = customerLocation;
+    }
 
     order.status = "out_for_delivery";
-
-    const trackUrl = `${origin}/track/${order._id}`;
-    const riderUrl = `${origin}/rider-dashboard`;
 
     if (!Array.isArray(order.messages)) order.messages = [];
     order.messages.push({
       sender: "system",
-      type: "live_tracking",
-      text: "Your rider is on the way! Our delivery partner has been assigned and is heading out with your order. Tap below to view live tracking on the map.",
-      orderId: order._id,
-      trackUrl,
-      riderUrl,
-      customerLocation: customerLocation || null,
+      type: "text",
+      text: `Your order is out for delivery! Rider phone: +91${rawRider}`,
+      orderId: String(order._id),
+      riderPhone: rawRider,
       createdAt: new Date(),
     });
 
@@ -188,7 +190,10 @@ router.post("/:orderId/dispatch-rider", requireAdmin, async (req, res) => {
     return res.json(order);
   } catch (err) {
     console.error("dispatch-rider error:", err);
-    return res.status(500).json({ error: "Failed to dispatch rider." });
+    return res.status(500).json({
+      error: "Failed to dispatch rider.",
+      detail: err.message,
+    });
   }
 });
 
