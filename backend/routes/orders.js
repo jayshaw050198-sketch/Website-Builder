@@ -79,6 +79,49 @@ router.get("/rider-queue", async (req, res) => {
   }
 });
 
+router.post("/:orderId/dispatch-rider", requireAdmin, async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const rawRider = String(req.body.riderPhone || "").replace(/\D/g, "").slice(-10);
+
+    if (rawRider.length !== 10) {
+      return res.status(400).json({ error: "Valid 10-digit rider mobile number is required." });
+    }
+
+    const conditions = getCafeScope(req);
+    if (conditions.length === 0) {
+      return res.status(403).json({ error: "No cafe scope associated." });
+    }
+
+    const order = await Order.findOne({ _id: orderId, $or: conditions });
+    if (!order) return res.status(404).json({ error: "Order not found for this cafe." });
+
+    order.riderPhone = rawRider;
+
+    const customerLocation = await geocodeAddress(order.address || "");
+    if (customerLocation) order.customerLocation = customerLocation;
+
+    order.status = "out_for_delivery";
+
+    if (!Array.isArray(order.messages)) order.messages = [];
+    order.messages.push({
+      sender: "system",
+      type: "rider_assigned",
+      text: `Your order is out for delivery! Rider contact: +91${rawRider}`,
+      orderId: order._id,
+      riderPhone: rawRider,
+      customerLocation: customerLocation || null,
+      createdAt: new Date(),
+    });
+
+    await order.save();
+    return res.json(order);
+  } catch (err) {
+    console.error("dispatch-rider error:", err);
+    return res.status(500).json({ error: "Failed to dispatch rider." });
+  }
+});
+
 router.patch("/:orderId/status", requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;

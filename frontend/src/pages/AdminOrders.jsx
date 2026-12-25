@@ -15,7 +15,7 @@ const STATUS_FILTERS = [
 
 export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   const [authRequired, setAuthRequired] = useState(false);
-  const [loginForm, setLoginForm] = useState({ email: "", password: "" });
+  const [loginForm, setLoginForm] = useState({ username: "", pin: "" });
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState("orders");
@@ -146,11 +146,9 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     }
 
     const order = dispatchOrder;
-    const origin = window.location.origin;
-    const riderDashboardUrl = `${origin}/rider-dashboard`;
     const shortId = String(order._id || "").slice(-4).toUpperCase();
     const cleanCustomer = String(order.customerPhone || "").replace(/\D/g, "").slice(-10);
-    const customerPart = cleanCustomer ? ` (+91${cleanCustomer})` : '';
+    const customerPart = cleanCustomer ? ` (+91${cleanCustomer})` : "";
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
       `${order.address || ""}, Rourkela`
     )}`;
@@ -162,12 +160,9 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
       `NEW DELIVERY - #${shortId}`,
       `Customer: ${order.customerName || "Customer"}${customerPart}`,
       `Address: ${order.address || "N/A"}`,
-      `Customer Location: ${mapsUrl}`,
+      `Location: ${mapsUrl}`,
       `Items:\n${itemsList || "- See order"}`,
       `Collect: Rs. ${order.totalAmount ?? 0}`,
-      "",
-      "Open Rider Dashboard to share live GPS with the customer:",
-      riderDashboardUrl,
     ].join("\n");
 
     const params = new URLSearchParams({ phone: `91${cleanRider}`, text });
@@ -188,12 +183,12 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     try {
       const res = await axios.post(
         `${API_URL}/api/orders/${order._id}/dispatch-rider`,
-        { origin, riderPhone: cleanRider },
+        { riderPhone: cleanRider },
         { withCredentials: true }
       );
       setOrders((prev) => prev.map((o) => (o._id === order._id ? res.data : o)));
     } catch (err) {
-      alert(err.response?.data?.error || "WhatsApp opened, but failed to notify customer page.");
+      alert(err.response?.data?.error || "WhatsApp opened, but failed to update customer status.");
     } finally {
       setBusyId(null);
     }
@@ -258,21 +253,23 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
             </div>
             {error && <div className="error-banner">{error}</div>}
             <input
-              type="email"
+              type="text"
               className="rider-input"
               style={{ width: "100%" }}
-              placeholder="Cafe admin email"
-              value={loginForm.email}
-              onChange={(e) => setLoginForm((p) => ({ ...p, email: e.target.value }))}
+              placeholder="Owner username"
+              value={loginForm.username}
+              onChange={(e) => setLoginForm((p) => ({ ...p, username: e.target.value }))}
               required
             />
             <input
               type="password"
+              inputMode="numeric"
+              maxLength={8}
               className="rider-input"
               style={{ width: "100%" }}
-              placeholder="Password"
-              value={loginForm.password}
-              onChange={(e) => setLoginForm((p) => ({ ...p, password: e.target.value }))}
+              placeholder="Security PIN"
+              value={loginForm.pin}
+              onChange={(e) => setLoginForm((p) => ({ ...p, pin: e.target.value }))}
               required
             />
             <button type="submit" className="rider-save-btn" disabled={loggingIn}>
@@ -391,8 +388,9 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                 {filteredOrders.map((order) => {
                   const shortId = String(order._id || "").slice(-4).toUpperCase();
                   const status = order.status || "new";
-                  const cleanCustomer = String(order.customerPhone || "").replace(/\D/g, "").slice(-10);
-                  const trackUrl = `${window.location.origin}/track/${order._id}`;
+                  const cleanCustomer = String(order.customerPhone || "")
+                    .replace(/\D/g, "")
+                    .slice(-10);
 
                   return (
                     <article key={order._id} className="order-card">
@@ -402,7 +400,9 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                             <div className="order-meta">
                               #{shortId} • {status.replace(/_/g, " ").toUpperCase()}
                             </div>
-                            <div className="order-customer">{order.customerName || "Customer"}</div>
+                            <div className="order-customer">
+                              {order.customerName || "Customer"}
+                            </div>
                           </div>
                           <div className="order-total">₹{order.totalAmount ?? 0}</div>
                         </div>
@@ -471,7 +471,9 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                           <button
                             type="button"
                             disabled={busyId === order._id}
-                            className={`status-btn ${status === "out_for_delivery" ? "active-gold" : ""}`}
+                            className={`status-btn ${
+                              status === "out_for_delivery" ? "active-gold" : ""
+                            }`}
                             onClick={() => handleStatusChange(order._id, "out_for_delivery")}
                           >
                             <Truck size={12} /> Dispatched
@@ -500,12 +502,6 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                             </button>
                           </div>
                         )}
-
-                        <div style={{ marginTop: 8 }}>
-                          <a href={trackUrl} target="_blank" rel="noreferrer" className="order-meta">
-                            Open Live Tracking Map →
-                          </a>
-                        </div>
                       </div>
                     </article>
                   );
@@ -515,7 +511,10 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
           </>
         ) : (
           <section className="order-card">
-            <form onSubmit={handleAddDish} style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+            <form
+              onSubmit={handleAddDish}
+              style={{ display: "flex", flexWrap: "wrap", gap: 10 }}
+            >
               <input
                 type="text"
                 className="rider-input"
@@ -545,7 +544,12 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                     <img
                       src={item.image}
                       alt={item.name}
-                      style={{ width: "100%", height: 140, objectFit: "cover", borderRadius: 12 }}
+                      style={{
+                        width: "100%",
+                        height: 140,
+                        objectFit: "cover",
+                        borderRadius: 12,
+                      }}
                     />
                   )}
                   <div className="order-customer">{item.name}</div>
@@ -582,7 +586,12 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
             onClick={(e) => e.stopPropagation()}
             onSubmit={confirmDispatchRider}
             className="rider-setup-bar"
-            style={{ maxWidth: 420, width: "100%", flexDirection: "column", alignItems: "stretch" }}
+            style={{
+              maxWidth: 420,
+              width: "100%",
+              flexDirection: "column",
+              alignItems: "stretch",
+            }}
           >
             <div>
               <div className="admin-kicker">Confirm Rider Number</div>
@@ -591,7 +600,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                 {dispatchOrder.customerName || "Customer"}
               </div>
               <div className="rider-setup-sub">
-                Check or update the rider&apos;s 10-digit WhatsApp number before sending location.
+                Send the customer&apos;s location on WhatsApp and mark the order out for delivery.
               </div>
             </div>
 
@@ -610,7 +619,11 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
             </div>
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" className="filter-tab" onClick={() => setDispatchOrder(null)}>
+              <button
+                type="button"
+                className="filter-tab"
+                onClick={() => setDispatchOrder(null)}
+              >
                 Cancel
               </button>
               <button type="submit" className="rider-save-btn">
