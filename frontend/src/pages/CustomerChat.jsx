@@ -5,6 +5,7 @@ import { Send, Sparkles, UtensilsCrossed, X, Gift, ShoppingBag, MapPin, Clock, A
 import './CustomerChat.css';
 
 const API_BASE = 'https://website-builder-122.onrender.com';
+const FALLBACK_DISH_IMG = 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=400&q=80';
 
 export default function CustomerChat() {
   const { slug } = useParams();
@@ -19,7 +20,9 @@ export default function CustomerChat() {
   const bottomRef = useRef(null);
 
   useEffect(() => {
+    let active = true;
     axios.get(`${API_BASE}/api/cafes/${slug}`).then((res) => {
+      if (!active) return;
       const data = res.data;
       setCafe(data);
       setMessages([
@@ -29,6 +32,9 @@ export default function CustomerChat() {
         }
       ]);
     });
+    return () => {
+      active = false;
+    };
   }, [slug]);
 
   const syncOrderUpdates = useCallback(async () => {
@@ -40,9 +46,8 @@ export default function CustomerChat() {
       if (order.status) setOrderStatus(order.status);
       if (order.riderPhone) setRiderPhone(order.riderPhone);
 
-      const orderRes = await axios.get(`${API_BASE}/api/orders/${activeOrderId}`).catch(() => null);
-      const serverMessages = orderRes?.data?.messages;
-      if (Array.isArray(serverMessages) && serverMessages.length > 0) {
+      const serverMessages = Array.isArray(order.messages) ? order.messages : [];
+      if (serverMessages.length > 0) {
         setMessages((prev) => {
           const chatOnly = prev.filter((m) => m.role === 'user' || m.role === 'model');
           const trackingCards = serverMessages
@@ -57,10 +62,15 @@ export default function CustomerChat() {
           return [...chatOnly, ...trackingCards];
         });
       }
-    } catch {
-      // Ignore transient polling errors
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 400) {
+        localStorage.removeItem(`activeOrderId:${slug}`);
+        setActiveOrderId('');
+        setOrderStatus('');
+        setRiderPhone('');
+      }
     }
-  }, [activeOrderId]);
+  }, [activeOrderId, slug]);
 
   useEffect(() => {
     syncOrderUpdates();
@@ -138,7 +148,7 @@ export default function CustomerChat() {
         <span>Free <strong>{cafe.freeGiftItem}</strong> on direct orders above <strong>₹{cafe.freeGiftThreshold}</strong></span>
         {activeOrderId && (
           <span style={{ marginLeft: '12px' }}>
-            • Status: <strong>{orderStatus || 'active'}</strong>
+            - Status: <strong>{orderStatus || 'active'}</strong>
             {riderPhone ? ` (Rider +91${riderPhone})` : ''}
             {orderStatus === 'out_for_delivery' && (
               <>
@@ -167,7 +177,7 @@ export default function CustomerChat() {
               <div key={item._id || idx} className="menu-item-card">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                   <img
-                    src={item.image || 'https://unsplash.com'}
+                    src={item.image || FALLBACK_DISH_IMG}
                     alt={item.name}
                     style={{
                       width: '54px',
@@ -272,7 +282,7 @@ export default function CustomerChat() {
                 <div key={item._id || idx} className="menu-item-card">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <img
-                      src={item.image || 'https://unsplash.com'}
+                      src={item.image || FALLBACK_DISH_IMG}
                       alt={item.name}
                       style={{
                         width: '50px',
