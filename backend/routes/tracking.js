@@ -3,11 +3,10 @@ const router = express.Router();
 const Order = require("../models/Order");
 const Business = require("../models/Business");
 
-// GET /api/track/:orderId - Public live tracking snapshot for customer map
 router.get("/:orderId", async (req, res) => {
   try {
     const order = await Order.findById(req.params.orderId).select(
-      "cafeSlug businessId customerName orderType address items freeGiftAdded totalAmount status riderPhone riderLocation customerLocation createdAt"
+      "cafeSlug businessId customerName orderType address items freeGiftAdded totalAmount status riderPhone riderLocation customerLocation messages createdAt"
     );
 
     if (!order) {
@@ -27,7 +26,6 @@ router.get("/:orderId", async (req, res) => {
   }
 });
 
-// POST /api/track/:orderId/location - Rider GPS heartbeat
 router.post("/:orderId/location", async (req, res) => {
   try {
     const lat = Number(req.body?.lat);
@@ -39,15 +37,7 @@ router.post("/:orderId/location", async (req, res) => {
 
     const order = await Order.findByIdAndUpdate(
       req.params.orderId,
-      {
-        $set: {
-          riderLocation: {
-            lat,
-            lng,
-            updatedAt: new Date(),
-          },
-        },
-      },
+      { $set: { riderLocation: { lat, lng, updatedAt: new Date() } } },
       { new: true }
     ).select("status riderLocation");
 
@@ -55,11 +45,7 @@ router.post("/:orderId/location", async (req, res) => {
       return res.status(404).json({ error: "Order not found." });
     }
 
-    return res.json({
-      ok: true,
-      status: order.status,
-      riderLocation: order.riderLocation,
-    });
+    return res.json({ ok: true, status: order.status, riderLocation: order.riderLocation });
   } catch (err) {
     console.error("POST /api/track/:orderId/location error:", err);
     return res.status(400).json({ error: "Failed to update rider location." });

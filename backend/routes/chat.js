@@ -1,8 +1,8 @@
-const express = require('express');
-const { GoogleGenAI, Type } = require('@google/genai');
-const { Agent, setGlobalDispatcher } = require('undici');
-const Order = require('../models/Order');
-const Business = require('../models/Business');
+const express = require("express");
+const { GoogleGenAI, Type } = require("@google/genai");
+const { Agent, setGlobalDispatcher } = require("undici");
+const Order = require("../models/Order");
+const Business = require("../models/Business");
 
 setGlobalDispatcher(new Agent({ connect: { timeout: 30000, family: 4 } }));
 
@@ -10,15 +10,14 @@ const router = express.Router();
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 const createOrderDeclaration = {
-  name: 'createOrder',
-  
-  description: 'Save a confirmed customer order ONLY after showing bill summary and getting confirmation.',
+  name: "createOrder",
+  description: "Save a confirmed customer order ONLY after showing bill summary and getting confirmation.",
   parameters: {
     type: Type.OBJECT,
     properties: {
       customerName: { type: Type.STRING },
       customerPhone: { type: Type.STRING },
-      orderType: { type: Type.STRING, description: 'delivery or pickup' },
+      orderType: { type: Type.STRING, description: "delivery or pickup" },
       address: { type: Type.STRING },
       items: {
         type: Type.ARRAY,
@@ -27,24 +26,24 @@ const createOrderDeclaration = {
           properties: {
             name: { type: Type.STRING },
             qty: { type: Type.NUMBER },
-            price: { type: Type.NUMBER }
+            price: { type: Type.NUMBER },
           },
-          required: ['name', 'qty', 'price']
-        }
+          required: ["name", "qty", "price"],
+        },
       },
       freeGiftAdded: { type: Type.BOOLEAN },
-      totalAmount: { type: Type.NUMBER }
+      totalAmount: { type: Type.NUMBER },
     },
-    required: ['customerName', 'customerPhone', 'orderType', 'address', 'items', 'freeGiftAdded', 'totalAmount']
-  }
+    required: ["customerName", "customerPhone", "orderType", "address", "items", "freeGiftAdded", "totalAmount"],
+  },
 };
 
-router.post('/', async (req, res) => {
+router.post("/", async (req, res) => {
   try {
     const { messages, cafeSlug } = req.body;
-    const cafe = await Business.findOne({ slug: String(cafeSlug || '').toLowerCase() });
+    const cafe = await Business.findOne({ slug: String(cafeSlug || "").toLowerCase() });
     if (!cafe || !Array.isArray(messages)) {
-      return res.status(400).json({ error: 'Valid cafeSlug and messages are required.' });
+      return res.status(400).json({ error: "Valid cafeSlug and messages are required." });
     }
 
     const availableMenu = cafe.menu.filter((m) => m.available);
@@ -63,54 +62,59 @@ RULES:
 - Show itemized bill and ask "Shall I confirm your order?" BEFORE calling createOrder.
 `;
 
-    const firstUserIdx = messages.findIndex((m) => m.role === 'user');
+    const firstUserIdx = messages.findIndex((m) => m.role === "user");
     const contents = (firstUserIdx >= 0 ? messages.slice(firstUserIdx) : messages).map((m) => ({
-      role: m.role === 'user' ? 'user' : 'model',
-      parts: [{ text: m.text }]
+      role: m.role === "user" ? "user" : "model",
+      parts: [{ text: m.text }],
     }));
 
-    const models = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+    const models = ["gemini-2.5-flash", "gemini-3.5-flash-lite"];
     let response;
     for (const model of models) {
       try {
         response = await ai.models.generateContent({
           model,
           contents,
-          config: { systemInstruction, temperature: 0.3, tools: [{ functionDeclarations: [createOrderDeclaration] }] }
+          config: {
+            systemInstruction,
+            temperature: 0.3,
+            tools: [{ functionDeclarations: [createOrderDeclaration] }],
+          },
         });
         break;
       } catch (err) {
-        if ([503, 429, 404].includes(err.status) || err.message?.includes('fetch failed')) continue;
+        if ([503, 429, 404].includes(err.status) || err.message?.includes("fetch failed")) continue;
         throw err;
       }
     }
 
     const call = response?.functionCalls?.[0];
-    if (call && call.name === 'createOrder') {
+    if (call && call.name === "createOrder") {
       const saved = await Order.create({
         businessId: cafe._id,
         cafeSlug: cafe.slug,
         customerName: call.args.customerName,
         customerPhone: call.args.customerPhone,
-        orderType: call.args.orderType?.toLowerCase() === 'pickup' ? 'pickup' : 'delivery',
-        address: call.args.address || 'Counter Pickup',
+        orderType: call.args.orderType?.toLowerCase() === "pickup" ? "pickup" : "delivery",
+        address: call.args.address || "Counter Pickup",
         items: call.args.items || [],
         freeGiftAdded: Boolean(call.args.freeGiftAdded),
         totalAmount: Number(call.args.totalAmount) || 0,
-        status: 'new'
+        status: "new",
       });
 
       const shortId = saved._id.toString().slice(-4).toUpperCase();
       return res.json({
         reply: `✅ Order Confirmed! (#${shortId})\nThank you, ${saved.customerName}! ${cafe.name} received your ₹${saved.totalAmount} order and will call ${saved.customerPhone} shortly.`,
-        orderCreated: true
+        orderCreated: true,
+        orderId: saved._id,
       });
     }
 
-    return res.json({ reply: response?.text || 'Please repeat that.', orderCreated: false });
+    return res.json({ reply: response?.text || "Please repeat that.", orderCreated: false });
   } catch (err) {
-    console.error('Chat Error:', err.message);
-    return res.json({ reply: '⚠️ Network is slow—please tap Send again.', orderCreated: false });
+    console.error("Chat Error:", err.message);
+    return res.json({ reply: "⚠️ Network is slow—please tap Send again.", orderCreated: false });
   }
 });
 

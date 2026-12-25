@@ -3,8 +3,6 @@ const jwt = require("jsonwebtoken");
 const router = express.Router();
 const Order = require("../models/Order");
 
-// Built-in auth check using your HTTP-only JWT cookie
-// (If you already have middleware/auth.js, you can replace this with: const requireAuth = require("../middleware/auth");)
 function requireAuth(req, res, next) {
   try {
     const token =
@@ -17,8 +15,7 @@ function requireAuth(req, res, next) {
       return res.status(401).json({ error: "Not authenticated. Please log in." });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
     next();
   } catch {
     return res.status(401).json({ error: "Invalid or expired session." });
@@ -26,10 +23,8 @@ function requireAuth(req, res, next) {
 }
 
 function getCafeScope(req) {
-  const businessId =
-    req.user?.businessId || req.user?.id || req.business?._id || null;
-  const cafeSlug =
-    req.user?.cafeSlug || req.user?.slug || req.business?.slug || null;
+  const businessId = req.user?.businessId || req.user?.id || req.business?._id || null;
+  const cafeSlug = req.user?.cafeSlug || req.user?.slug || req.business?.slug || null;
 
   const conditions = [];
   if (businessId) conditions.push({ businessId });
@@ -37,7 +32,6 @@ function getCafeScope(req) {
   return conditions;
 }
 
-// Helper: free OpenStreetMap geocoding (Rourkela context)
 async function geocodeAddress(address) {
   try {
     if (!address || !address.trim()) return null;
@@ -48,10 +42,7 @@ async function geocodeAddress(address) {
     });
     const data = await res.json();
     if (Array.isArray(data) && data.length > 0) {
-      return {
-        lat: parseFloat(data[0].lat),
-        lng: parseFloat(data[0].lon),
-      };
+      return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
     }
   } catch (err) {
     console.error("Geocode failed:", err.message);
@@ -59,19 +50,14 @@ async function geocodeAddress(address) {
   return null;
 }
 
-// GET /api/orders - Only orders belonging to the authenticated admin's cafe
 router.get("/", requireAuth, async (req, res) => {
   try {
     const conditions = getCafeScope(req);
     if (conditions.length === 0) {
-      return res
-        .status(403)
-        .json({ error: "No cafe scope associated with this account." });
+      return res.status(403).json({ error: "No cafe scope associated with this account." });
     }
 
-    const orders = await Order.find({ $or: conditions }).sort({
-      createdAt: -1,
-    });
+    const orders = await Order.find({ $or: conditions }).sort({ createdAt: -1 });
     return res.json(orders);
   } catch (err) {
     console.error("GET /api/orders error:", err);
@@ -79,13 +65,9 @@ router.get("/", requireAuth, async (req, res) => {
   }
 });
 
-// GET /api/orders/rider-queue - Active deliveries for RiderDashboard without admin cookie
-// IMPORTANT: Keep this ABOVE GET /:orderId
 router.get("/rider-queue", async (req, res) => {
   try {
-    const phone = String(req.query.phone || "")
-      .replace(/\D/g, "")
-      .slice(-10);
+    const phone = String(req.query.phone || "").replace(/\D/g, "").slice(-10);
     const cafeSlug = String(req.query.cafeSlug || "").trim().toLowerCase();
 
     const filter = { status: "out_for_delivery" };
@@ -104,17 +86,10 @@ router.get("/rider-queue", async (req, res) => {
   }
 });
 
-// PATCH /api/orders/:orderId/status - Update order status (scoped to cafe owner)
 router.patch("/:orderId/status", requireAuth, async (req, res) => {
   try {
     const { status } = req.body;
-    const allowed = [
-      "new",
-      "preparing",
-      "out_for_delivery",
-      "delivered",
-      "cancelled",
-    ];
+    const allowed = ["new", "preparing", "out_for_delivery", "delivered", "cancelled"];
     if (!allowed.includes(status)) {
       return res.status(400).json({ error: "Invalid status value." });
     }
@@ -129,9 +104,7 @@ router.patch("/:orderId/status", requireAuth, async (req, res) => {
       { $set: { status } },
       { new: true }
     );
-    if (!order) {
-      return res.status(404).json({ error: "Order not found for this cafe." });
-    }
+    if (!order) return res.status(404).json({ error: "Order not found for this cafe." });
     return res.json(order);
   } catch (err) {
     console.error("PATCH /status error:", err);
@@ -139,16 +112,11 @@ router.patch("/:orderId/status", requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/orders/:orderId/dispatch-rider
-// Updates riderPhone, geocodes address, marks out_for_delivery, pushes customer chat message
 router.post("/:orderId/dispatch-rider", requireAuth, async (req, res) => {
   try {
     const { orderId } = req.params;
-    const origin =
-      req.body.origin || "https://website-builder-1-fmlx.onrender.com";
-    const rawRider = String(req.body.riderPhone || "")
-      .replace(/\D/g, "")
-      .slice(-10);
+    const origin = req.body.origin || "https://website-builder-1-fmlx.onrender.com";
+    const rawRider = String(req.body.riderPhone || "").replace(/\D/g, "").slice(-10);
 
     const conditions = getCafeScope(req);
     if (conditions.length === 0) {
@@ -156,27 +124,18 @@ router.post("/:orderId/dispatch-rider", requireAuth, async (req, res) => {
     }
 
     const order = await Order.findOne({ _id: orderId, $or: conditions });
-    if (!order) {
-      return res.status(404).json({ error: "Order not found for this cafe." });
-    }
+    if (!order) return res.status(404).json({ error: "Order not found for this cafe." });
 
-    // 1. Update rider number if admin edited it
-    if (rawRider.length === 10) {
-      order.riderPhone = rawRider;
-    }
+    if (rawRider.length === 10) order.riderPhone = rawRider;
 
-    // 2. Geocode customer address -> { lat, lng }
     const customerLocation = await geocodeAddress(order.address || "");
-    if (customerLocation) {
-      order.customerLocation = customerLocation;
-    }
+    if (customerLocation) order.customerLocation = customerLocation;
 
     order.status = "out_for_delivery";
 
     const trackUrl = `${origin}/track/${order._id}`;
     const riderUrl = `${origin}/rider-dashboard`;
 
-    // 3. Push customer-facing live message into order.messages
     if (!Array.isArray(order.messages)) order.messages = [];
     order.messages.push({
       sender: "system",
@@ -197,7 +156,6 @@ router.post("/:orderId/dispatch-rider", requireAuth, async (req, res) => {
   }
 });
 
-// GET /api/orders/:orderId - Single order thread for CustomerChat
 router.get("/:orderId", async (req, res) => {
   try {
     const order = await Order.findById(req.params.orderId);
@@ -208,17 +166,12 @@ router.get("/:orderId", async (req, res) => {
   }
 });
 
-// POST /api/orders/:orderId/messages - Append customer/rider/admin chat message
 router.post("/:orderId/messages", async (req, res) => {
   try {
     const text = String(req.body?.text || "").trim();
-    if (!text) {
-      return res.status(400).json({ error: "Message text is required." });
-    }
+    if (!text) return res.status(400).json({ error: "Message text is required." });
 
-    const sender = ["customer", "admin", "rider", "system"].includes(
-      req.body?.sender
-    )
+    const sender = ["customer", "admin", "rider", "system"].includes(req.body?.sender)
       ? req.body.sender
       : "customer";
 
