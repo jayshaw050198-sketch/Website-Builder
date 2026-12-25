@@ -11,6 +11,7 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 const createOrderDeclaration = {
   name: 'createOrder',
+  
   description: 'Save a confirmed customer order ONLY after showing bill summary and getting confirmation.',
   parameters: {
     type: Type.OBJECT,
