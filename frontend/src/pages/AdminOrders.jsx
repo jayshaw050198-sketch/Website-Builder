@@ -17,7 +17,6 @@ import {
 import './AdminOrders.css';
 
 const ORDERS_API = 'https://website-builder-122.onrender.com/api/orders';
-// const UPLOAD_API = 'https://website-builder-122.onrender.com/upload';
 
 export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   const [orders, setOrders] = useState([]);
@@ -28,7 +27,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   );
   const [riderSavedToast, setRiderSavedToast] = useState(false);
 
-  // Menu form states + file upload
+  // Menu form states + Base64 upload
   const [menu, setMenu] = useState(business?.menu || []);
   const [newItemName, setNewItemName] = useState('');
   const [newItemPrice, setNewItemPrice] = useState('');
@@ -70,7 +69,9 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   }, []);
 
   const handleLogout = async () => {
-    await axios.post('https://website-builder-122.onrender.com/api/auth/logout', {}, { withCredentials: true }).catch(() => {});
+    await axios
+      .post('https://website-builder-122.onrender.com/api/auth/logout', {}, { withCredentials: true })
+      .catch(() => {});
     if (onLogout) onLogout();
   };
 
@@ -86,7 +87,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   const updateStatus = async (orderId, newStatus) => {
     try {
       await axios.patch(
-        ORDERS_API + '/' + orderId + '/status',
+        `${ORDERS_API}/${orderId}/status`,
         { status: newStatus },
         { withCredentials: true }
       );
@@ -96,40 +97,49 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     }
   };
 
-  const handleSendToRider = (order) => {
+  const handleSendToRider = async (order) => {
     const shortId = order._id.slice(-4).toUpperCase();
     const itemsList = (order.items || [])
-      .map((i) => '• ' + i.qty + 'x ' + i.name)
+      .map((i) => `• ${i.qty}x ${i.name}`)
       .join('\n');
 
-    const mapsUrl =
-      'https://google.com' +
-      encodeURIComponent((order.address || '') + ', Rourkela');
-    const riderLink = window.location.origin + '/rider/' + order._id;
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      `${order.address || ''}, Rourkela`
+    )}`;
+    const riderLink = `${window.location.origin}/rider/${order._id}`;
 
     const msg = [
-      '🛵 *NEW DELIVERY — #' + shortId + '*',
-      '👤 *Customer:* ' + order.customerName + ' (+91' + order.customerPhone + ')',
-      '📍 *Address:* ' + order.address,
-      '🗺️ *Customer Map:* ' + mapsUrl,
-      '📦 *Items:*\n' + itemsList,
-      '💰 *Collect:* ₹' + order.totalAmount,
+      `🛵 *NEW DELIVERY — #${shortId}*`,
+      `👤 *Customer:* ${order.customerName} (+91${order.customerPhone})`,
+      `📍 *Address:* ${order.address}`,
+      `🗺️ *Customer Map:* ${mapsUrl}`,
+      `📦 *Items:*\n${itemsList}`,
+      `💰 *Collect:* ₹${order.totalAmount}`,
       '',
-      '📡 *Tap to Start Live Delivery Tracking:*',
+      `📡 *Tap to Start Live Delivery Tracking:*`,
       riderLink
     ].join('\n');
 
     const cleanRider = String(riderPhone || '').replace(/\D/g, '').slice(-10);
     const whatsappUrl =
       cleanRider.length === 10
-        ? 'https://whatsapp.com' + cleanRider + '&text=' + encodeURIComponent(msg)
-        : 'https://whatsapp.com' + encodeURIComponent(msg);
+        ? `https://wa.me/91${cleanRider}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
 
-    // 1. Open WhatsApp immediately on click (prevents popup blocker)
+    // 1. Open WhatsApp immediately (prevents popup blocker)
     window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
 
-    // 2. Update status to "Out for Delivery" in background
-    updateStatus(order._id, 'out_for_delivery');
+    // 2. Push tracking message + live map card into customer chat and mark out_for_delivery
+    try {
+      await axios.post(
+        `${ORDERS_API}/${order._id}/dispatch-rider`,
+        { origin: window.location.origin },
+        { withCredentials: true }
+      );
+      fetchOrders();
+    } catch (err) {
+      console.error('Failed to push live tracking message:', err);
+    }
   };
 
   const saveMenuToDB = async (updatedMenu) => {
@@ -155,11 +165,9 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     setUploadingDish(true);
 
     try {
-      let imageUrl =
-        'https://unsplash.com';
+      let imageUrl = 'https://unsplash.com';
 
-
-        if (dishFile) {
+      if (dishFile) {
         if (dishFile.size > 5 * 1024 * 1024) {
           alert('Please select an image smaller than 5 MB.');
           return;
@@ -171,16 +179,6 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
           reader.readAsDataURL(dishFile);
         });
       }
-
-      // if (dishFile) {
-      //   const formData = new FormData();
-      //   formData.append('image', dishFile);
-      //   const uploadRes = await axios.post(UPLOAD_API, formData, {
-      //     withCredentials: true,
-      //     headers: { 'Content-Type': 'multipart/form-data' }
-      //   });
-      //   imageUrl = uploadRes.data.imageUrl;
-      // }
 
       const updated = [
         ...menu,
@@ -329,10 +327,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <img
-                      src={
-                        item.image ||
-                        'https://unsplash.com'
-                      }
+                      src={item.image || 'https://unsplash.com'}
                       alt={item.name}
                       style={{
                         width: '44px',
@@ -344,7 +339,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                     <div>
                       <strong>{item.name}</strong>{' '}
                       <span style={{ color: 'var(--gold-dark)', fontWeight: 700 }}>
-                        • ₹{item.price}
+                        ₹{item.price}
                       </span>
                       <span
                         style={{

@@ -1,48 +1,63 @@
-import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
-import axios from 'axios';
-import CafeDirectory from './pages/CafeDirectory';
-import CustomerChat from './pages/CustomerChat';
-import AdminOrders from './pages/AdminOrders';
-import AdminLogin from './pages/AdminLogin';
-import OrderTracking from './pages/OrderTracking';
-import RiderTracker from './pages/RiderTracker';
+import { useState, useEffect } from "react";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Link,
+  useLocation,
+} from "react-router-dom";
+import axios from "axios";
+import CafeDirectory from "./pages/CafeDirectory";
+import CustomerChat from "./pages/CustomerChat";
+import AdminOrders from "./pages/AdminOrders";
+import AdminLogin from "./pages/AdminLogin";
+import RiderTracker from "./pages/RiderTracker";
+import OrderTracking from "./pages/OrderTracking";
 
-const API_URL = 'https://website-builder-122.onrender.com';
+const API_URL = "https://website-builder-122.onrender.com";
 
 function ProtectedAdminRoute() {
-  const [status, setStatus] = useState('checking'); // checking | guest | setup | authed
+  const [status, setStatus] = useState("checking"); // checking | guest | setup | authed
   const [business, setBusiness] = useState(null);
 
   useEffect(() => {
     axios
-      .get('https://website-builder-122.onrender.com/api/auth/me' ,{ withCredentials: true })
+      .get("https://website-builder-122.onrender.com/api/auth/me", {
+        withCredentials: true,
+      })
       .then((res) => {
         if (res.data.needsSetup) {
-          setStatus('setup');
+          setStatus("setup");
         } else {
           setBusiness(res.data.business);
-          setStatus('authed');
+          setStatus("authed");
         }
       })
-      .catch(() => setStatus('guest'));
+      .catch(() => setStatus("guest"));
   }, []);
 
-  if (status === 'checking') {
+  if (status === "checking") {
     return (
-      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', fontWeight: 600 }}>
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          fontWeight: 600,
+        }}
+      >
         Verifying Owner Session...
       </div>
     );
   }
 
-  if (status === 'guest' || status === 'setup') {
+  if (status === "guest" || status === "setup") {
     return (
       <AdminLogin
-        initialStep={status === 'setup' ? 'setup' : 'login'}
+        initialStep={status === "setup" ? "setup" : "login"}
         onSuccess={(biz) => {
           setBusiness(biz);
-          setStatus('authed');
+          setStatus("authed");
         }}
       />
     );
@@ -54,7 +69,7 @@ function ProtectedAdminRoute() {
       onBusinessUpdate={setBusiness}
       onLogout={() => {
         setBusiness(null);
-        setStatus('guest');
+        setStatus("guest");
       }}
     />
   );
@@ -64,31 +79,31 @@ function FloatingNav() {
   const { pathname } = useLocation();
 
   // Hide the owner switcher on customer tracking & rider GPS screens
-  if (pathname.startsWith('/track/') || pathname.startsWith('/rider/')) {
+  if (pathname.startsWith("/track/") || pathname.startsWith("/rider/")) {
     return null;
   }
 
-  const isAdmin = pathname === '/admin';
+  const isAdmin = pathname === "/admin";
   return (
     <Link
-      to={isAdmin ? '/' : '/admin'}
+      to={isAdmin ? "/" : "/admin"}
       style={{
-        position: 'fixed',
-        bottom: '16px',
-        right: '16px',
-        padding: '10px 16px',
-        borderRadius: '999px',
-        backgroundColor: '#FFFFFF',
-        color: '#111111',
-        border: '1.5px solid #C59B27',
-        fontSize: '12px',
-        fontWeight: '700',
-        textDecoration: 'none',
+        position: "fixed",
+        bottom: "16px",
+        right: "16px",
+        padding: "10px 16px",
+        borderRadius: "999px",
+        backgroundColor: "#FFFFFF",
+        color: "#111111",
+        border: "1.5px solid #C59B27",
+        fontSize: "12px",
+        fontWeight: "700",
+        textDecoration: "none",
         zIndex: 100,
-        boxShadow: '0 8px 24px rgba(17, 17, 17, 0.12)'
+        boxShadow: "0 8px 24px rgba(17, 17, 17, 0.12)",
       }}
     >
-      {isAdmin ? '← All Cafés' : 'Owner Admin →'}
+      {isAdmin ? "← All Cafés" : "Owner Admin →"}
     </Link>
   );
 }
@@ -99,8 +114,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<CafeDirectory />} />
         <Route path="/admin" element={<ProtectedAdminRoute />} />
-        <Route path="/track/:orderId" element={<OrderTracking />} />
         <Route path="/rider/:orderId" element={<RiderTracker />} />
+        <Route path="/track/:orderId" element={<OrderTracking />} />
         <Route path="/:slug" element={<CustomerChat />} />
       </Routes>
       <FloatingNav />

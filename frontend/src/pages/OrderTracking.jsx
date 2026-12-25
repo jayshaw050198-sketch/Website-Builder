@@ -1,113 +1,171 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import axios from 'axios';
-import { CheckCircle2, Clock, Truck, PackageCheck, Phone, MapPin, ArrowLeft } from 'lucide-react';
+// import L from 'leaflet';
+// import 'leaflet/dist/leaflet.css';
 
-const TRACK_API = 'https://website-builder-122.onrender.com/api/track';
-
-const STEPS = [
-  { key: 'new', label: 'Order Received by Kitchen', icon: Clock },
-  { key: 'preparing', label: 'Chef is Preparing Your Food', icon: PackageCheck },
-  { key: 'out_for_delivery', label: 'Rider On The Way (Live GPS)', icon: Truck },
-  { key: 'delivered', label: 'Delivered Enjoy!', icon: CheckCircle2 }
-];
+const API_BASE = 'https://website-builder-122.onrender.com';
 
 export default function OrderTracking() {
   const { orderId } = useParams();
-  const [data, setData] = useState(null);
+  const [order, setOrder] = useState(null);
+  const [error, setError] = useState('');
+  const mapContainerRef = useRef(null);
+  const mapRef = useRef(null);
+  const markerRef = useRef(null);
 
   useEffect(() => {
-    const load = () => {
-      axios.get(`${TRACK_API}/${orderId}`).then((res) => setData(res.data)).catch(() => {});
+    const fetchOrder = async () => {
+      try {
+        const res = await axios.get(`${API_BASE}/api/orders/${orderId}`);
+        setOrder(res.data);
+      } catch (err) {
+        setError('Could not load order tracking.');
+      }
     };
-    load();
-    const timer = setInterval(load, 5000);
-    return () => clearInterval(timer);
+
+    fetchOrder();
+    const interval = setInterval(fetchOrder, 3000);
+    return () => clearInterval(interval);
   }, [orderId]);
 
-  if (!data) return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>Loading Live Tracker...</div>;
+  useEffect(() => {
+    const lat = order?.riderLocation?.lat;
+    const lng = order?.riderLocation?.lng;
+    if (lat == null || lng == null || !mapContainerRef.current) return;
 
-  const { order, cafeName, cafePhone, riderPhone } = data;
-  const currentIdx = STEPS.findIndex((s) => s.key === order.status);
-  const hasGps = order.riderLocation?.lat && order.riderLocation?.lng;
+    if (!mapRef.current) {
+      mapRef.current = L.map(mapContainerRef.current).setView([lat, lng], 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(mapRef.current);
+
+      markerRef.current = L.circleMarker([lat, lng], {
+        radius: 10,
+        fillColor: '#C59B27',
+        color: '#111111',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 1
+      })
+        .addTo(mapRef.current)
+        .bindPopup('Your Rider');
+    } else {
+      markerRef.current.setLatLng([lat, lng]);
+      mapRef.current.panTo([lat, lng]);
+    }
+  }, [order?.riderLocation?.lat, order?.riderLocation?.lng]);
+
+  if (error) {
+    return <div style={{ padding: '32px', textAlign: 'center' }}>{error}</div>;
+  }
+
+  if (!order) {
+    return <div style={{ padding: '32px', textAlign: 'center' }}>Loading live tracking…</div>;
+  }
+
+  const lat = order.riderLocation?.lat;
+  const lng = order.riderLocation?.lng;
 
   return (
-    <div className="login-page">
-      <div className="login-card" style={{ maxWidth: '480px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Link to={`/${order.cafeSlug}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#111', textDecoration: 'none', fontSize: '12px', fontWeight: 700 }}>
-            <ArrowLeft size={15} /> Back to {cafeName}
-          </Link>
-          <span className="login-kicker">#{order._id.slice(-4).toUpperCase()}</span>
+    <div
+      style={{
+        minHeight: '100vh',
+        backgroundColor: '#FBF6E9',
+        color: '#111111',
+        padding: '20px',
+        fontFamily: 'sans-serif'
+      }}
+    >
+      <div style={{ maxWidth: '640px', margin: '0 auto' }}>
+        <div
+          style={{
+            backgroundColor: '#111111',
+            color: '#FBF6E9',
+            borderRadius: '14px',
+            padding: '18px 20px',
+            marginBottom: '16px',
+            border: '1px solid #C59B27'
+          }}
+        >
+          <p style={{ color: '#C59B27', fontSize: '12px', fontWeight: 700, margin: 0 }}>
+            ORDER #{order._id.slice(-4).toUpperCase()}
+          </p>
+          <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: '24px', margin: '6px 0' }}>
+            {order.status.replace(/_/g, ' ').toUpperCase()}
+          </h1>
+          <p style={{ fontSize: '13px', opacity: 0.85, margin: 0 }}>
+            Delivering to: {order.address}
+          </p>
         </div>
 
-        <h1 className="login-title" style={{ marginTop: '10px' }}>Live Order Tracking</h1>
-        <p className="login-sub">Updates automatically every 5 seconds.</p>
-
-        {/* Step-by-Step Progress */}
-        <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {STEPS.map((step, idx) => {
-            const Icon = step.icon;
-            const done = idx <= currentIdx;
-            return (
+        {/* Customer Chat Messages */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
+          {(order.messages || []).length === 0 ? (
+            <div
+              style={{
+                backgroundColor: '#ffffff',
+                borderRadius: '12px',
+                padding: '14px 16px',
+                border: '1px solid #e5d8b0',
+                fontSize: '14px'
+              }}
+            >
+              Your order is received! Live GPS tracking will appear here as soon as the rider is dispatched.
+            </div>
+          ) : (
+            order.messages.map((msg, idx) => (
               <div
-                key={step.key}
+                key={idx}
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: '12px 14px',
-                  borderRadius: '14px',
-                  backgroundColor: done ? '#fbf6e9' : '#faf8f5',
-                  border: done ? '1.5px solid #C59B27' : '1px solid rgba(17,17,17,0.08)',
-                  opacity: done ? 1 : 0.55
+                  backgroundColor: '#ffffff',
+                  borderRadius: '12px',
+                  padding: '14px 16px',
+                  border: msg.type === 'live_tracking' ? '1.5px solid #C59B27' : '1px solid #e5d8b0'
                 }}
               >
-                <Icon size={20} color={done ? '#9E7916' : '#777'} />
-                <span style={{ fontWeight: done ? 700 : 500, fontSize: '13.5px' }}>{step.label}</span>
+                <p style={{ margin: '0 0 6px', fontSize: '14px', fontWeight: 600 }}>{msg.text}</p>
+                {lat != null && lng != null && msg.type === 'live_tracking' && (
+                  <a
+                    href={`https://www.google.com/maps?q=${lat},${lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ fontSize: '12px', color: '#9E7916', fontWeight: 700 }}
+                  >
+                    Open Live Rider Location in Google Maps →
+                  </a>
+                )}
               </div>
-            );
-          })}
+            ))
+          )}
         </div>
 
-        {/* Live Map Embed When Rider Shares GPS */}
-        {hasGps && order.status !== 'delivered' && (
-          <div style={{ marginTop: '18px', borderRadius: '16px', overflow: 'hidden', border: '1.5px solid #C59B27' }}>
-            <iframe
-              title="Live Rider Map"
-              width="100%"
-              height="210"
-              style={{ border: 0, display: 'block' }}
-              loading="lazy"
-              src={`https://google.com{order.riderLocation.lat},${order.riderLocation.lng}&z=16&output=embed`}
-            />
-            <div style={{ padding: '10px 14px', background: '#111', color: '#e5c158', fontSize: '12px', fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>🛵 Rider Live Location</span>
-              <a
-                href={`https://google.com{order.riderLocation.lat},${order.riderLocation.lng}`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: '#fff', textDecoration: 'underline' }}
-              >
-                Open Full Map →
-              </a>
-            </div>
+        {/* Real-Time Map */}
+        {lat != null && lng != null ? (
+          <div
+            ref={mapContainerRef}
+            style={{
+              height: '320px',
+              width: '100%',
+              borderRadius: '14px',
+              border: '2px solid #C59B27',
+              overflow: 'hidden'
+            }}
+          />
+        ) : (
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '14px',
+              padding: '28px',
+              textAlign: 'center',
+              border: '1px dashed #C59B27',
+              fontSize: '14px'
+            }}
+          >
+            Waiting for rider to open the GPS link…
           </div>
         )}
-
-        {/* Call Rider / Café Buttons */}
-        <div style={{ display: 'grid', gridTemplateColumns: riderPhone ? '1fr 1fr' : '1fr', gap: '10px', marginTop: '18px' }}>
-          {riderPhone && (
-            <a href={`tel:${riderPhone}`} className="login-submit-btn" style={{ textDecoration: 'none', marginTop: 0 }}>
-              <Phone size={15} /> Call Rider
-            </a>
-          )}
-          {cafePhone && (
-            <a href={`tel:${cafePhone}`} className="sync-btn" style={{ justifyContent: 'center', textDecoration: 'none', padding: '13px' }}>
-              <Phone size={15} /> Call Kitchen
-            </a>
-          )}
-        </div>
       </div>
     </div>
   );
