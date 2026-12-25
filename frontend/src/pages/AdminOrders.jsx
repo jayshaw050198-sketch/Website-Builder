@@ -109,14 +109,14 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     const riderLink = `${window.location.origin}/rider/${order._id}`;
 
     const msg = [
-      `🛵 *NEW DELIVERY — #${shortId}*`,
-      `👤 *Customer:* ${order.customerName} (+91${order.customerPhone})`,
-      `📍 *Address:* ${order.address}`,
-      `🗺️ *Customer Map:* ${mapsUrl}`,
-      `📦 *Items:*\n${itemsList}`,
-      `💰 *Collect:* ₹${order.totalAmount}`,
+      ` *NEW DELIVERY — #${shortId}*`,
+      ` *Customer:* ${order.customerName} (+91${order.customerPhone})`,
+      ` *Address:* ${order.address}`,
+      ` *Customer Map:* ${mapsUrl}`,
+      ` *Items:*\n${itemsList}`,
+      ` *Collect:* ₹${order.totalAmount}`,
       '',
-      `📡 *Tap to Start Live Delivery Tracking:*`,
+      ` *Tap to Start Live Delivery Tracking:*`,
       riderLink
     ].join('\n');
 
