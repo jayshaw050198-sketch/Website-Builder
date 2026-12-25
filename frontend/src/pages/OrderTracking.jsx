@@ -1,171 +1,62 @@
-import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import axios from 'axios';
-// import L from 'leaflet';
-// import 'leaflet/dist/leaflet.css';
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import axios from "axios";
+import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 
-const API_BASE = 'https://website-builder-122.onrender.com';
+const API_URL = "https://website-builder-122.onrender.com";
 
 export default function OrderTracking() {
   const { orderId } = useParams();
-  const [order, setOrder] = useState(null);
-  const [error, setError] = useState('');
-  const mapContainerRef = useRef(null);
-  const mapRef = useRef(null);
-  const markerRef = useRef(null);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const fetchOrder = async () => {
+    const load = async () => {
       try {
-        const res = await axios.get(`${API_BASE}/api/orders/${orderId}`);
-        setOrder(res.data);
-      } catch (err) {
-        setError('Could not load order tracking.');
+        const res = await axios.get(`${API_URL}/api/track/${orderId}`);
+        setData(res.data);
+      } catch {
+        setError("Could not load tracking details.");
       }
     };
-
-    fetchOrder();
-    const interval = setInterval(fetchOrder, 3000);
-    return () => clearInterval(interval);
+    load();
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
   }, [orderId]);
 
-  useEffect(() => {
-    const lat = order?.riderLocation?.lat;
-    const lng = order?.riderLocation?.lng;
-    if (lat == null || lng == null || !mapContainerRef.current) return;
+  if (error) return <div style={{ padding: 24, color: "#fff" }}>{error}</div>;
+  if (!data) return <div style={{ padding: 24, color: "#fff" }}>Loading live map...</div>;
 
-    if (!mapRef.current) {
-      mapRef.current = L.map(mapContainerRef.current).setView([lat, lng], 15);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(mapRef.current);
+  const { order, cafeName } = data;
+  const rider = order.riderLocation?.lat ? [order.riderLocation.lat, order.riderLocation.lng] : null;
+  const customer = order.customerLocation?.lat ? [order.customerLocation.lat, order.customerLocation.lng] : null;
 
-      markerRef.current = L.circleMarker([lat, lng], {
-        radius: 10,
-        fillColor: '#C59B27',
-        color: '#111111',
-        weight: 2,
-        opacity: 1,
-        fillOpacity: 1
-      })
-        .addTo(mapRef.current)
-        .bindPopup('Your Rider');
-    } else {
-      markerRef.current.setLatLng([lat, lng]);
-      mapRef.current.panTo([lat, lng]);
-    }
-  }, [order?.riderLocation?.lat, order?.riderLocation?.lng]);
-
-  if (error) {
-    return <div style={{ padding: '32px', textAlign: 'center' }}>{error}</div>;
-  }
-
-  if (!order) {
-    return <div style={{ padding: '32px', textAlign: 'center' }}>Loading live tracking…</div>;
-  }
-
-  const lat = order.riderLocation?.lat;
-  const lng = order.riderLocation?.lng;
+  // Center on rider if live, else customer destination, else Rourkela
+  const center = rider || customer || [22.2604, 84.8536];
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        backgroundColor: '#FBF6E9',
-        color: '#111111',
-        padding: '20px',
-        fontFamily: 'sans-serif'
-      }}
-    >
-      <div style={{ maxWidth: '640px', margin: '0 auto' }}>
-        <div
-          style={{
-            backgroundColor: '#111111',
-            color: '#FBF6E9',
-            borderRadius: '14px',
-            padding: '18px 20px',
-            marginBottom: '16px',
-            border: '1px solid #C59B27'
-          }}
-        >
-          <p style={{ color: '#C59B27', fontSize: '12px', fontWeight: 700, margin: 0 }}>
-            ORDER #{order._id.slice(-4).toUpperCase()}
-          </p>
-          <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: '24px', margin: '6px 0' }}>
-            {order.status.replace(/_/g, ' ').toUpperCase()}
-          </h1>
-          <p style={{ fontSize: '13px', opacity: 0.85, margin: 0 }}>
-            Delivering to: {order.address}
-          </p>
-        </div>
+    <div style={{ minHeight: "100vh", background: "#0b0b0c", color: "#fff", padding: 16 }}>
+      <h2 style={{ color: "#d4af37", margin: "0 0 6px" }}>{cafeName} — Live Tracking</h2>
+      <p style={{ margin: "0 0 12px", color: "#ccc" }}>
+        Status: <strong>{order.status}</strong>{" "}
+        {!rider && "(Waiting for rider to turn on live GPS...)"}
+      </p>
 
-        {/* Customer Chat Messages */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
-          {(order.messages || []).length === 0 ? (
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '12px',
-                padding: '14px 16px',
-                border: '1px solid #e5d8b0',
-                fontSize: '14px'
-              }}
-            >
-              Your order is received! Live GPS tracking will appear here as soon as the rider is dispatched.
-            </div>
-          ) : (
-            order.messages.map((msg, idx) => (
-              <div
-                key={idx}
-                style={{
-                  backgroundColor: '#ffffff',
-                  borderRadius: '12px',
-                  padding: '14px 16px',
-                  border: msg.type === 'live_tracking' ? '1.5px solid #C59B27' : '1px solid #e5d8b0'
-                }}
-              >
-                <p style={{ margin: '0 0 6px', fontSize: '14px', fontWeight: 600 }}>{msg.text}</p>
-                {lat != null && lng != null && msg.type === 'live_tracking' && (
-                  <a
-                    href={`https://www.google.com/maps?q=${lat},${lng}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ fontSize: '12px', color: '#9E7916', fontWeight: 700 }}
-                  >
-                    Open Live Rider Location in Google Maps →
-                  </a>
-                )}
-              </div>
-            ))
+      <div style={{ height: "65vh", borderRadius: 12, overflow: "hidden", border: "1px solid #333" }}>
+        <MapContainer center={center} zoom={14} style={{ height: "100%", width: "100%" }}>
+          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          {customer && (
+            <Marker position={customer}>
+              <Popup>Delivery Address: {order.address}</Popup>
+            </Marker>
           )}
-        </div>
-
-        {/* Real-Time Map */}
-        {lat != null && lng != null ? (
-          <div
-            ref={mapContainerRef}
-            style={{
-              height: '320px',
-              width: '100%',
-              borderRadius: '14px',
-              border: '2px solid #C59B27',
-              overflow: 'hidden'
-            }}
-          />
-        ) : (
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '14px',
-              padding: '28px',
-              textAlign: 'center',
-              border: '1px dashed #C59B27',
-              fontSize: '14px'
-            }}
-          >
-            Waiting for rider to open the GPS link…
-          </div>
-        )}
+          {rider && (
+            <Marker position={rider}>
+              <Popup>Rider Live Location</Popup>
+            </Marker>
+          )}
+        </MapContainer>
       </div>
     </div>
   );

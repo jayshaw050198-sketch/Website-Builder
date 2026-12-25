@@ -98,7 +98,10 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   };
 
 const handleSendToRider = async (order) => {
+  const origin = window.location.origin;
+  const riderUrl = `${origin}/rider/${order._id}`;
   const shortId = String(order._id || "").slice(-4).toUpperCase();
+
   const itemsList = (order.items || [])
     .map((i) => `- ${i.qty ?? i.quantity ?? 1}x ${i.name}`)
     .join("\n");
@@ -108,13 +111,11 @@ const handleSendToRider = async (order) => {
     .slice(-10);
   const customerPart = cleanCustomer ? ` (+91${cleanCustomer})` : "";
 
-  const mapsQuery = `${order.address || ""}, Rourkela`;
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    mapsQuery
+    `${order.address || ""}, Rourkela`
   )}`;
-  const riderLink = `${window.location.origin}/rider/${order._id}`;
 
-  const msg = [
+  const text = [
     `NEW DELIVERY - #${shortId}`,
     `Customer: ${order.customerName || "Customer"}${customerPart}`,
     `Address: ${order.address || "N/A"}`,
@@ -122,8 +123,8 @@ const handleSendToRider = async (order) => {
     `Items:\n${itemsList || "- See order"}`,
     `Collect: Rs. ${order.totalAmount ?? 0}`,
     "",
-    "Tap to Start Live Delivery Tracking:",
-    riderLink,
+    "Please turn on your phone GPS & open this link to share live location with the customer:",
+    riderUrl
   ].join("\n");
 
   const rawRider =
@@ -132,27 +133,36 @@ const handleSendToRider = async (order) => {
     (typeof riderPhone !== "undefined" ? riderPhone : "");
   const cleanRider = String(rawRider).replace(/\D/g, "").slice(-10);
 
-  const params = new URLSearchParams({ text: msg });
-  const whatsappUrl =
-    cleanRider.length === 10
-      ? `https://wa.me/91${cleanRider}?${params.toString()}`
-      : `https://wa.me/?${params.toString()}`;
-
-  // Open on the same click tick; if blocked, store a fallback link in state
-  const popup = window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-  if (!popup) {
-    setLastWhatsappUrl(whatsappUrl);
+  const params = new URLSearchParams({ text });
+  if (cleanRider.length === 10) {
+    params.set("phone", `91${cleanRider}`);
   }
+  const whatsappUrl = `https://api.whatsapp.com/send?${params.toString()}`;
 
+  // 1. Open WhatsApp cleanly
+  const a = document.createElement("a");
+  a.href = whatsappUrl;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
+  // 2. Geocode address & push map card into customer AI chat
+  setBusyId(order._id);
   try {
-    await axios.post(
-      `${ORDERS_API}/${order._id}/dispatch-rider`,
-      { origin: window.location.origin },
+    const res = await axios.post(
+      `${API_URL}/api/orders/${order._id}/dispatch-rider`,
+      { origin },
       { withCredentials: true }
     );
-    if (typeof fetchOrders === "function") fetchOrders();
+    setOrders((prev) =>
+      prev.map((o) => (o._id === order._id ? res.data : o))
+    );
   } catch (err) {
-    console.error("Failed to push live tracking message:", err);
+    console.error("Failed to dispatch rider:", err);
+  } finally {
+    setBusyId(null);
   }
 };
 
