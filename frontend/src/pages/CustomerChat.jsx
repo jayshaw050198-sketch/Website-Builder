@@ -1,163 +1,210 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import axios from "axios";
+import { useState, useRef, useEffect } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import axios from 'axios';
+import { Send, Sparkles, UtensilsCrossed, X, Gift, ShoppingBag, MapPin, Clock, ArrowLeft } from 'lucide-react';
+import './CustomerChat.css';
 
-const API_URL = "https://website-builder-122.onrender.com";
-
-export default function CustomerChat({ orderId, cafeName = "Cafe", initialMessages = [] }) {
-  const [messages, setMessages] = useState(initialMessages);
-  const [orderStatus, setOrderStatus] = useState("new");
-  const [riderPhone, setRiderPhone] = useState("");
-  const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
+export default function CustomerChat() {
+  const { slug } = useParams();
+  const [cafe, setCafe] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
   const bottomRef = useRef(null);
 
-  const loadOrderThread = useCallback(async () => {
-    if (!orderId) return;
-    try {
-      const res = await axios.get(`${API_URL}/api/orders/${orderId}`, { withCredentials: true });
-      const order = res.data?.order || res.data;
-      if (!order) return;
-      setMessages(Array.isArray(order.messages) ? order.messages : []);
-      if (order.status) setOrderStatus(order.status);
-      if (order.riderPhone) setRiderPhone(order.riderPhone);
-    } catch {
-      try {
-        const trackRes = await axios.get(`${API_URL}/api/track/${orderId}`);
-        const order = trackRes.data?.order;
-        if (order) {
-          if (order.status) setOrderStatus(order.status);
-          if (order.riderPhone) setRiderPhone(order.riderPhone);
+  useEffect(() => {
+    axios.get(`https://website-builder-122.onrender.com/api/cafes/${slug}`).then((res) => {
+      const data = res.data;
+      setCafe(data);
+      setMessages([
+        {
+          role: 'model',
+          text: `Welcome to ${data.name} ✨\nOrder directly at real menu prices (0% extra app fees!).\n\n🎁 Free ${data.freeGiftItem} on orders above ₹${data.freeGiftThreshold}.\n\nWhat would you like to order today?`
         }
-      } catch {
-        // ignore transient network errors
-      }
-    }
-  }, [orderId]);
+      ]);
+    });
+  }, [slug]);
 
   useEffect(() => {
-    loadOrderThread();
-    const timer = setInterval(loadOrderThread, 5000);
-    return () => clearInterval(timer);
-  }, [loadOrderThread]);
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, loading]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
+  const sendMessage = async (customText) => {
+    const text = (customText ?? input).trim();
+    if (!text || loading || !cafe) return;
 
-  const handleSend = async (e) => {
-    e.preventDefault();
-    const text = input.trim();
-    if (!text || !orderId || sending) return;
-
-    setSending(true);
-    setInput("");
-
-    setMessages((prev) => [
-      ...prev,
-      {
-        _id: `temp-${Date.now()}`,
-        sender: "customer",
-        type: "text",
-        text,
-        createdAt: new Date().toISOString(),
-      },
-    ]);
+    const updated = [...messages, { role: 'user', text }];
+    setMessages(updated);
+    setInput('');
+    setLoading(true);
 
     try {
-      const res = await axios.post(
-        `${API_URL}/api/orders/${orderId}/messages`,
-        { sender: "customer", type: "text", text },
-        { withCredentials: true }
-      );
-      if (Array.isArray(res.data?.messages)) setMessages(res.data.messages);
-      else loadOrderThread();
+      const res = await axios.post('https://website-builder-122.onrender.com/api/chat', {
+        messages: updated,
+        cafeSlug: cafe.slug
+      });
+      setMessages([...updated, { role: 'model', text: res.data.reply }]);
     } catch {
-      try {
-        await axios.post(`${API_URL}/api/chat/${orderId}`, { sender: "customer", text });
-        loadOrderThread();
-      } catch (err) {
-        console.error("Failed to send chat message:", err);
-      }
+      setMessages([...updated, { role: 'model', text: '⚠️ Connection issue. Please try again.' }]);
     } finally {
-      setSending(false);
+      setLoading(false);
     }
   };
 
-  const trackUrl = orderId ? `${window.location.origin}/track/${orderId}` : "";
+  if (!cafe) return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>Loading Café...</div>;
+
+  const availableMenu = (cafe.menu || []).filter((item) => item.available);
 
   return (
-    <div className="chat-wrapper">
-      <div className="chat-header">
-        <div>
-          <div className="chat-title">{cafeName} — Order Chat</div>
-          <div className="chat-subtitle">
-            Status: <strong>{orderStatus}</strong>
-            {riderPhone ? ` • Rider: +91${riderPhone}` : ""}
+    <div className="storefront-shell">
+      <nav className="top-navbar">
+        <div className="nav-inner">
+          <div className="brand-block">
+            <Link to="/" style={{ color: '#111', display: 'flex', alignItems: 'center' }}><ArrowLeft size={18} /></Link>
+            <span className="live-dot" />
+            <div>
+              <h1 className="brand-title">{cafe.name}</h1>
+              <p className="brand-meta">
+                <span><MapPin size={12} /> {cafe.address}</span>
+                <span>•</span>
+                <span><Clock size={12} /> {cafe.timings}</span>
+              </p>
+            </div>
+          </div>
+
+          <button className="mobile-menu-trigger" onClick={() => setShowMobileMenu(true)}>
+            <UtensilsCrossed size={14} /> Menu
+          </button>
+        </div>
+      </nav>
+
+      <div className="offer-banner">
+        <Gift size={15} color="#D4AF37" />
+        <span>Free <strong>{cafe.freeGiftItem}</strong> on direct orders above <strong>₹{cafe.freeGiftThreshold}</strong></span>
+      </div>
+
+      <main className="main-workspace">
+        <aside className="desktop-menu-panel">
+          <div className="panel-header">
+            <div className="panel-title-group">
+              <ShoppingBag size={18} color="#C59B27" />
+              <h2>Direct Menu</h2>
+            </div>
+            <span className="price-badge">15–20% Lower Than Apps</span>
+          </div>
+
+          <div className="desktop-menu-list" style={{ marginTop: '14px' }}>
+            {availableMenu.map((item, idx) => (
+              <div key={item._id || idx} className="menu-item-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <img
+                    src={item.image || 'https://unsplash.com'}
+                    alt={item.name}
+                    style={{
+                      width: '54px',
+                      height: '54px',
+                      borderRadius: '12px',
+                      objectFit: 'cover',
+                      border: '1px solid rgba(197, 155, 39, 0.35)',
+                      flexShrink: 0
+                    }}
+                  />
+                  <div>
+                    <p className="menu-item-name">{item.name}</p>
+                    <p className="menu-item-cat">{item.category}</p>
+                  </div>
+                </div>
+                <div className="menu-item-right">
+                  <span className="menu-item-price">₹{item.price}</span>
+                  <button className="add-item-btn" onClick={() => sendMessage(`Add 1 ${item.name}`)}>+ Add</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </aside>
+
+        <section className="chat-panel">
+          <div className="chat-panel-header">
+            <div>
+              <span className="chat-kicker">AI Order Concierge</span>
+              <h2 className="chat-heading" style={{ color: '#fff' }}>Chat to Order in 10 Seconds</h2>
+            </div>
+            <span className="lang-pill">EN • HI • ODIA</span>
+          </div>
+
+          <div className="chat-stream">
+            {messages.map((msg, idx) => (
+              <div key={idx} className={`msg-row ${msg.role}`}>
+                <div className={`msg-bubble ${msg.role}`}>{msg.text}</div>
+              </div>
+            ))}
+            {loading && (
+              <div className="msg-row model">
+                <div className="typing-badge"><Sparkles size={14} /> Typing...</div>
+              </div>
+            )}
+            <div ref={bottomRef} />
+          </div>
+
+          <form className="chat-form" onSubmit={(e) => { e.preventDefault(); sendMessage(); }}>
+            <input
+              type="text"
+              className="chat-input"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Type your order (e.g., 2 Paneer Roll)..."
+            />
+            <button type="submit" className="send-btn" disabled={loading || !input.trim()}>
+              <Send size={17} />
+            </button>
+          </form>
+        </section>
+      </main>
+
+      {showMobileMenu && (
+        <div className="modal-backdrop">
+          <div className="modal-box">
+            <div className="modal-header">
+              <div className="modal-title"><ShoppingBag size={17} color="#C59B27" /><span>Direct Menu</span></div>
+              <button className="close-btn" onClick={() => setShowMobileMenu(false)}><X size={16} /></button>
+            </div>
+            <div className="modal-list">
+              {availableMenu.map((item, idx) => (
+                <div key={item._id || idx} className="menu-item-card">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <img
+                      src={item.image || 'https://unsplash.com'}
+                      alt={item.name}
+                      style={{
+                        width: '50px',
+                        height: '50px',
+                        borderRadius: '10px',
+                        objectFit: 'cover',
+                        border: '1px solid rgba(197, 155, 39, 0.35)',
+                        flexShrink: 0
+                      }}
+                    />
+                    <div>
+                      <p className="menu-item-name">{item.name}</p>
+                      <p className="menu-item-cat">{item.category}</p>
+                    </div>
+                  </div>
+                  <div className="menu-item-right">
+                    <span className="menu-item-price">₹{item.price}</span>
+                    <button
+                      className="add-item-btn"
+                      onClick={() => { setShowMobileMenu(false); sendMessage(`Add 1 ${item.name}`); }}
+                    >
+                      + Add
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-        {trackUrl && (
-          <a className="chat-map-link" href={trackUrl} target="_blank" rel="noreferrer">
-            Live Map
-          </a>
-        )}
-      </div>
-
-      <div className="chat-feed">
-        {messages.length === 0 ? (
-          <div className="chat-empty">
-            No updates yet. Dispatching or messages from the cafe will appear here.
-          </div>
-        ) : (
-          messages.map((msg, idx) => {
-            if (msg.type === "live_tracking") {
-              const cardTrackUrl = msg.trackUrl || trackUrl;
-              return (
-                <div key={msg._id || idx} className="chat-tracking-card">
-                  <span className="chat-tracking-badge">RIDER DISPATCHED</span>
-                  <p>{msg.text || "Your rider is on the way!"}</p>
-                  {msg.customerLocation?.lat != null && (
-                    <div className="chat-coords">
-                      Destination locked: {Number(msg.customerLocation.lat).toFixed(4)},{" "}
-                      {Number(msg.customerLocation.lng).toFixed(4)}
-                    </div>
-                  )}
-                  {cardTrackUrl && (
-                    <a href={cardTrackUrl} target="_blank" rel="noreferrer">
-                      Track Rider Live →
-                    </a>
-                  )}
-                </div>
-              );
-            }
-
-            const isCustomer = msg.sender === "customer";
-            return (
-              <div
-                key={msg._id || idx}
-                className={`chat-bubble ${isCustomer ? "customer" : "system"}`}
-              >
-                <div className="chat-sender">
-                  {isCustomer ? "You" : msg.sender === "rider" ? "Rider" : "Cafe"}
-                </div>
-                <div className="chat-text">{msg.text}</div>
-              </div>
-            );
-          })
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      <form className="chat-form" onSubmit={handleSend}>
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Message the cafe or rider..."
-        />
-        <button type="submit" disabled={sending}>
-          {sending ? "..." : "Send"}
-        </button>
-      </form>
+      )}
     </div>
   );
 }
