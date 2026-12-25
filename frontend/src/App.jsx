@@ -22,19 +22,29 @@ function ProtectedAdminRoute() {
   const [business, setBusiness] = useState(null);
 
   useEffect(() => {
+    let active = true;
+
     axios
-      .get("https://website-builder-122.onrender.com/api/auth/me", {
-        withCredentials: true,
-      })
+      .get(`${API_URL}/api/auth/me`, { withCredentials: true })
       .then((res) => {
-        if (res.data.needsSetup) {
+        if (!active) return;
+        if (res.data?.needsSetup) {
+          setBusiness(null);
           setStatus("setup");
         } else {
-          setBusiness(res.data.business);
+          setBusiness(res.data?.business || null);
           setStatus("authed");
         }
       })
-      .catch(() => setStatus("guest"));
+      .catch(() => {
+        if (!active) return;
+        setBusiness(null);
+        setStatus("guest");
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   if (status === "checking") {
@@ -57,8 +67,8 @@ function ProtectedAdminRoute() {
       <AdminLogin
         initialStep={status === "setup" ? "setup" : "login"}
         onSuccess={(biz) => {
-          setBusiness(biz);
-          setStatus("authed");
+          setBusiness(biz || null);
+          setStatus(biz ? "authed" : "setup");
         }}
       />
     );
@@ -67,7 +77,10 @@ function ProtectedAdminRoute() {
   return (
     <AdminOrders
       business={business}
-      onBusinessUpdate={setBusiness}
+      onBusinessUpdate={(biz) => {
+        setBusiness(biz);
+        if (!biz) setStatus("setup");
+      }}
       onLogout={() => {
         setBusiness(null);
         setStatus("guest");
@@ -79,8 +92,11 @@ function ProtectedAdminRoute() {
 function FloatingNav() {
   const { pathname } = useLocation();
 
-  // Hide the owner switcher on customer tracking & rider GPS screens
-  if (pathname.startsWith("/track/") || pathname.startsWith("/rider/")) {
+  if (
+    pathname.startsWith("/track/") ||
+    pathname.startsWith("/rider/") ||
+    pathname.startsWith("/rider-dashboard")
+  ) {
     return null;
   }
 
