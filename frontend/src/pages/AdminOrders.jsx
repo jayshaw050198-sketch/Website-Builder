@@ -97,50 +97,64 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     }
   };
 
-  const handleSendToRider = async (order) => {
-    const shortId = order._id.slice(-4).toUpperCase();
-    const itemsList = (order.items || [])
-      .map((i) => `• ${i.qty}x ${i.name}`)
-      .join('\n');
+const handleSendToRider = async (order) => {
+  const shortId = String(order._id || "").slice(-4).toUpperCase();
+  const itemsList = (order.items || [])
+    .map((i) => `- ${i.qty ?? i.quantity ?? 1}x ${i.name}`)
+    .join("\n");
 
-    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-      `${order.address || ''}, Rourkela`
-    )}`;
-    const riderLink = `${window.location.origin}/rider/${order._id}`;
+  const cleanCustomer = String(order.customerPhone || "")
+    .replace(/\D/g, "")
+    .slice(-10);
+  const customerPart = cleanCustomer ? ` (+91${cleanCustomer})` : "";
 
-    const msg = [
-      ` *NEW DELIVERY — #${shortId}*`,
-      ` *Customer:* ${order.customerName} (+91${order.customerPhone})`,
-      ` *Address:* ${order.address}`,
-      ` *Customer Map:* ${mapsUrl}`,
-      ` *Items:*\n${itemsList}`,
-      ` *Collect:* ₹${order.totalAmount}`,
-      '',
-      ` *Tap to Start Live Delivery Tracking:*`,
-      riderLink
-    ].join('\n');
+  const mapsQuery = `${order.address || ""}, Rourkela`;
+  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    mapsQuery
+  )}`;
+  const riderLink = `${window.location.origin}/rider/${order._id}`;
 
-    const cleanRider = String(riderPhone || '').replace(/\D/g, '').slice(-10);
-    const whatsappUrl =
-      cleanRider.length === 10
-        ? `https://wa.me/91${cleanRider}?text=${encodeURIComponent(msg)}`
-        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  const msg = [
+    `NEW DELIVERY - #${shortId}`,
+    `Customer: ${order.customerName || "Customer"}${customerPart}`,
+    `Address: ${order.address || "N/A"}`,
+    `Customer Map: ${mapsUrl}`,
+    `Items:\n${itemsList || "- See order"}`,
+    `Collect: Rs. ${order.totalAmount ?? 0}`,
+    "",
+    "Tap to Start Live Delivery Tracking:",
+    riderLink,
+  ].join("\n");
 
-    // 1. Open WhatsApp immediately (prevents popup blocker)
-    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+  const rawRider =
+    order.riderPhone ||
+    business?.riderPhone ||
+    (typeof riderPhone !== "undefined" ? riderPhone : "");
+  const cleanRider = String(rawRider).replace(/\D/g, "").slice(-10);
 
-    // 2. Push tracking message + live map card into customer chat and mark out_for_delivery
-    try {
-      await axios.post(
-        `${ORDERS_API}/${order._id}/dispatch-rider`,
-        { origin: window.location.origin },
-        { withCredentials: true }
-      );
-      fetchOrders();
-    } catch (err) {
-      console.error('Failed to push live tracking message:', err);
-    }
-  };
+  const params = new URLSearchParams({ text: msg });
+  const whatsappUrl =
+    cleanRider.length === 10
+      ? `https://wa.me/91${cleanRider}?${params.toString()}`
+      : `https://wa.me/?${params.toString()}`;
+
+  // Open on the same click tick; if blocked, store a fallback link in state
+  const popup = window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+  if (!popup) {
+    setLastWhatsappUrl(whatsappUrl);
+  }
+
+  try {
+    await axios.post(
+      `${ORDERS_API}/${order._id}/dispatch-rider`,
+      { origin: window.location.origin },
+      { withCredentials: true }
+    );
+    if (typeof fetchOrders === "function") fetchOrders();
+  } catch (err) {
+    console.error("Failed to push live tracking message:", err);
+  }
+};
 
   const saveMenuToDB = async (updatedMenu) => {
     setMenu(updatedMenu);
