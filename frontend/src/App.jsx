@@ -13,6 +13,7 @@ import AdminOrders from "./pages/AdminOrders";
 import AdminLogin from "./pages/AdminLogin";
 import RiderTracker from "./pages/RiderTracker";
 import OrderTracking from "./pages/OrderTracking";
+import RiderDashboard from "./pages/RiderDashboard";
 
 const API_URL = "https://website-builder-122.onrender.com";
 
@@ -116,8 +117,10 @@ export default function App() {
         <Route path="/admin" element={<ProtectedAdminRoute />} />
         <Route path="/rider/:orderId" element={<RiderTracker />} />
         <Route path="/track/:orderId" element={<OrderTracking />} />
+        <Route path="/rider-dashboard" element={<RiderDashboard />} />
         <Route path="/:slug" element={<CustomerChat />} />
       </Routes>
+
       <FloatingNav />
     </BrowserRouter>
   );
