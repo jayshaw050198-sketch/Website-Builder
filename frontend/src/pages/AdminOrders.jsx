@@ -1,37 +1,46 @@
-import { useState, useEffect, useCallback } from "react";
-import axios from "axios";
+import { useState, useEffect, useCallback } from 'react';
+import axios from 'axios';
+import { Gift, MapPin, Phone, Truck, RefreshCw, CheckCircle2, Clock } from 'lucide-react';
+import './AdminOrders.css';
 
-const API_URL = "https://website-builder-122.onrender.com";
+const API_URL = 'https://website-builder-122.onrender.com';
 
-const STATUS_OPTIONS = [
-  { value: "new", label: "New" },
-  { value: "preparing", label: "Preparing" },
-  { value: "out_for_delivery", label: "Out for Delivery" },
-  { value: "delivered", label: "Delivered" },
+const STATUS_FILTERS = [
+  { value: 'all', label: 'All Orders' },
+  { value: 'new', label: 'New' },
+  { value: 'preparing', label: 'Preparing' },
+  { value: 'out_for_delivery', label: 'Out for Delivery' },
+  { value: 'delivered', label: 'Delivered' },
 ];
 
 export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
-  const [activeTab, setActiveTab] = useState("orders");
+  const [activeTab, setActiveTab] = useState('orders');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
 
+  const [savedRiderPhone, setSavedRiderPhone] = useState(
+    String(business?.riderPhone || '').replace(/\D/g, '').slice(-10)
+  );
+  const [savingRider, setSavingRider] = useState(false);
+
   const [dispatchOrder, setDispatchOrder] = useState(null);
-  const [riderPhoneInput, setRiderPhoneInput] = useState("");
+  const [riderPhoneInput, setRiderPhoneInput] = useState('');
   const [whatsappFallback, setWhatsappFallback] = useState(null);
 
   const [menuItems, setMenuItems] = useState(business?.menu || []);
-  const [newDish, setNewDish] = useState({ name: "", price: "", image: "" });
+  const [newDish, setNewDish] = useState({ name: '', price: '', image: '' });
   const [savingMenu, setSavingMenu] = useState(false);
 
   const fetchOrders = useCallback(async () => {
     try {
-      setError("");
+      setError('');
       const res = await axios.get(`${API_URL}/api/orders`, { withCredentials: true });
       setOrders(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      setError(err.response?.data?.error || "Failed to load orders.");
+      setError(err.response?.data?.error || 'Failed to load orders.');
     } finally {
       setLoading(false);
     }
@@ -45,7 +54,33 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
 
   useEffect(() => {
     if (business?.menu) setMenuItems(business.menu);
+    if (business?.riderPhone) {
+      setSavedRiderPhone(String(business.riderPhone).replace(/\D/g, '').slice(-10));
+    }
   }, [business]);
+
+  const handleSaveDefaultRider = async (e) => {
+    e.preventDefault();
+    const clean = String(savedRiderPhone || '').replace(/\D/g, '').slice(-10);
+    if (clean.length !== 10) {
+      alert('Please enter a valid 10-digit rider mobile number.');
+      return;
+    }
+    setSavingRider(true);
+    try {
+      const res = await axios.put(
+        `${API_URL}/api/cafes/rider`,
+        { riderPhone: clean },
+        { withCredentials: true }
+      );
+      setSavedRiderPhone(clean);
+      if (onBusinessUpdate && res.data?.business) onBusinessUpdate(res.data.business);
+    } catch (err) {
+      alert(err.response?.data?.error || 'Could not save default rider number.');
+    } finally {
+      setSavingRider(false);
+    }
+  };
 
   const handleStatusChange = async (orderId, newStatus) => {
     setBusyId(orderId);
@@ -57,15 +92,15 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
       );
       setOrders((prev) => prev.map((o) => (o._id === orderId ? res.data : o)));
     } catch (err) {
-      alert(err.response?.data?.error || "Could not update order status.");
+      alert(err.response?.data?.error || 'Could not update order status.');
     } finally {
       setBusyId(null);
     }
   };
 
   const openRiderModal = (order) => {
-    const clean = String(order.riderPhone || business?.riderPhone || "")
-      .replace(/\D/g, "")
+    const clean = String(order.riderPhone || savedRiderPhone || '')
+      .replace(/\D/g, '')
       .slice(-10);
     setRiderPhoneInput(clean);
     setDispatchOrder(order);
@@ -75,44 +110,44 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     e.preventDefault();
     if (!dispatchOrder) return;
 
-    const cleanRider = String(riderPhoneInput || "").replace(/\D/g, "").slice(-10);
+    const cleanRider = String(riderPhoneInput || '').replace(/\D/g, '').slice(-10);
     if (cleanRider.length !== 10) {
-      alert("Please enter a valid 10-digit rider mobile number.");
+      alert('Please enter a valid 10-digit rider mobile number.');
       return;
     }
 
     const order = dispatchOrder;
     const origin = window.location.origin;
     const riderDashboardUrl = `${origin}/rider-dashboard`;
-    const shortId = String(order._id || "").slice(-4).toUpperCase();
-    const cleanCustomer = String(order.customerPhone || "").replace(/\D/g, "").slice(-10);
-    const customerPart = cleanCustomer ? ` (+91${cleanCustomer})` : "";
+    const shortId = String(order._id || '').slice(-4).toUpperCase();
+    const cleanCustomer = String(order.customerPhone || '').replace(/\D/g, '').slice(-10);
+    const customerPart = cleanCustomer ? ` (+91${cleanCustomer})` : '';
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-      `${order.address || ""}, Rourkela`
+      `${order.address || ''}, Rourkela`
     )}`;
     const itemsList = (order.items || [])
       .map((i) => `- ${i.qty ?? i.quantity ?? 1}x ${i.name}`)
-      .join("\n");
+      .join('\n');
 
     const text = [
       `NEW DELIVERY - #${shortId}`,
-      `Customer: ${order.customerName || "Customer"}${customerPart}`,
-      `Address: ${order.address || "N/A"}`,
+      `Customer: ${order.customerName || 'Customer'}${customerPart}`,
+      `Address: ${order.address || 'N/A'}`,
       `Customer Location: ${mapsUrl}`,
-      `Items:\n${itemsList || "- See order"}`,
+      `Items:\n${itemsList || '- See order'}`,
       `Collect: Rs. ${order.totalAmount ?? 0}`,
-      "",
-      "Open Rider Dashboard to share live GPS with the customer:",
+      '',
+      'Open Rider Dashboard to share live GPS with the customer:',
       riderDashboardUrl,
-    ].join("\n");
+    ].join('\n');
 
     const params = new URLSearchParams({ phone: `91${cleanRider}`, text });
     const whatsappUrl = `https://api.whatsapp.com/send?${params.toString()}`;
 
-    const a = document.createElement("a");
+    const a = document.createElement('a');
     a.href = whatsappUrl;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -129,7 +164,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
       );
       setOrders((prev) => prev.map((o) => (o._id === order._id ? res.data : o)));
     } catch (err) {
-      alert(err.response?.data?.error || "WhatsApp opened, but failed to notify customer page.");
+      alert(err.response?.data?.error || 'WhatsApp opened, but failed to notify customer page.');
     } finally {
       setBusyId(null);
     }
@@ -153,9 +188,9 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
       );
       setMenuItems(updatedMenu);
       if (onBusinessUpdate && res.data?.business) onBusinessUpdate(res.data.business);
-      setNewDish({ name: "", price: "", image: "" });
+      setNewDish({ name: '', price: '', image: '' });
     } catch (err) {
-      alert(err.response?.data?.error || "Failed to save menu.");
+      alert(err.response?.data?.error || 'Failed to save menu.');
     } finally {
       setSavingMenu(false);
     }
@@ -166,7 +201,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     if (!newDish.name.trim() || !newDish.price) return;
     saveMenuToDB([
       ...menuItems,
-      { name: newDish.name.trim(), price: Number(newDish.price), image: newDish.image || "" },
+      { name: newDish.name.trim(), price: Number(newDish.price), image: newDish.image || '' },
     ]);
   };
 
@@ -181,119 +216,239 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     if (onLogout) onLogout();
   };
 
+  const filteredOrders =
+    statusFilter === 'all'
+      ? orders
+      : orders.filter((o) => (o.status || 'new') === statusFilter);
+
+  const totalRevenue = orders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+  const activeDeliveries = orders.filter((o) => o.status === 'out_for_delivery').length;
+
   return (
     <div className="admin-page">
-      <header className="admin-header">
-        <div>
-          <h1 className="admin-title">{business?.name || "Cafe"} — Owner Admin</h1>
-          <p className="admin-subtitle">Manage live orders, riders & menu</p>
-        </div>
-        <div className="admin-tabs">
-          <button type="button" className="admin-tab" onClick={() => setActiveTab("orders")}>
-            Orders ({orders.length})
-          </button>
-          <button type="button" className="admin-tab" onClick={() => setActiveTab("menu")}>
-            Menu ({menuItems.length})
-          </button>
-          <button type="button" className="admin-logout" onClick={handleLogoutClick}>
-            Logout
-          </button>
-        </div>
-      </header>
+      <div className="admin-wrapper">
+        <header className="admin-header">
+          <div>
+            <div className="admin-kicker">{business?.name || 'Cafe'} Kitchen Console</div>
+            <h1 className="admin-title">Orders &amp; Rider Dispatch</h1>
+          </div>
 
-      {activeTab === "orders" && (
-        <main className="admin-container">
-          {error && <div className="admin-error">{error}</div>}
-          {loading ? (
-            <p>Loading orders...</p>
-          ) : orders.length === 0 ? (
-            <p>No orders yet.</p>
-          ) : (
-            <div className="admin-grid">
-              {orders.map((order) => {
-                const shortId = String(order._id).slice(-4).toUpperCase();
-                const trackUrl = `${window.location.origin}/track/${order._id}`;
-                return (
-                  <div key={order._id} className="order-card">
-                    <div className="order-card-top">
-                      <div>
-                        <span className="order-id">#{shortId}</span>
-                        <h3>{order.customerName || "Customer"}</h3>
-                        <p>{order.customerPhone || "No phone"}</p>
-                      </div>
-                      <span className="order-status">{order.status}</span>
-                    </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`filter-tab ${activeTab === 'orders' ? 'active' : ''}`}
+              onClick={() => setActiveTab('orders')}
+            >
+              Orders ({orders.length})
+            </button>
+            <button
+              type="button"
+              className={`filter-tab ${activeTab === 'menu' ? 'active' : ''}`}
+              onClick={() => setActiveTab('menu')}
+            >
+              Menu ({menuItems.length})
+            </button>
+            <button type="button" className="sync-btn" onClick={fetchOrders}>
+              <RefreshCw size={14} /> Sync
+            </button>
+            {onLogout && (
+              <button type="button" className="sync-btn" onClick={handleLogoutClick}>
+                Logout
+              </button>
+            )}
+          </div>
+        </header>
 
-                    {order.address && <p className="order-address">Address: {order.address}</p>}
-                    {order.riderPhone && <p className="order-rider">Assigned Rider: +91{order.riderPhone}</p>}
-
-                    <ul className="order-items">
-                      {(order.items || []).map((item, i) => (
-                        <li key={i}>
-                          {item.qty ?? item.quantity ?? 1}x {item.name}
-                        </li>
-                      ))}
-                    </ul>
-
-                    <div className="order-total">
-                      <span>Total</span>
-                      <strong>₹{order.totalAmount ?? 0}</strong>
-                    </div>
-
-                    <div className="order-controls">
-                      <select
-                        value={order.status || "new"}
-                        disabled={busyId === order._id}
-                        onChange={(e) => handleStatusChange(order._id, e.target.value)}
-                      >
-                        {STATUS_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-
-                      <button
-                        type="button"
-                        disabled={busyId === order._id}
-                        onClick={() => openRiderModal(order)}
-                      >
-                        Send to Rider
-                      </button>
-                    </div>
-
-                    {whatsappFallback?.orderId === order._id && (
-                      <div className="whatsapp-fallback">
-                        <a href={whatsappFallback.url} target="_blank" rel="noreferrer">
-                          Retry WhatsApp
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => navigator.clipboard?.writeText(whatsappFallback.text)}
-                        >
-                          Copy Message
-                        </button>
-                      </div>
-                    )}
-
-                    <a className="order-track-link" href={trackUrl} target="_blank" rel="noreferrer">
-                      Open Customer Tracking Page →
-                    </a>
-                  </div>
-                );
-              })}
+        <form className="rider-setup-bar" onSubmit={handleSaveDefaultRider}>
+          <div className="rider-setup-left">
+            <Truck size={20} color="#C59B27" />
+            <div>
+              <div className="rider-setup-title">Default Delivery Rider</div>
+              <div className="rider-setup-sub">
+                Pre-filled when dispatching; you can still edit per order
+              </div>
             </div>
-          )}
-        </main>
-      )}
+          </div>
+          <div className="rider-setup-right">
+            <input
+              type="tel"
+              maxLength={10}
+              className="rider-input"
+              value={savedRiderPhone}
+              onChange={(e) => setSavedRiderPhone(e.target.value.replace(/\D/g, ''))}
+              placeholder="9876543210"
+            />
+            <button type="submit" className="rider-save-btn" disabled={savingRider}>
+              {savingRider ? 'Saving...' : 'Save Rider'}
+            </button>
+          </div>
+        </form>
 
-      {activeTab === "menu" && (
-        <main className="admin-container">
-          <form className="menu-form" onSubmit={handleAddDish}>
-            <h3>Add New Dish</h3>
-            <div className="menu-form-row">
+        {error && <div className="error-banner">{error}</div>}
+
+        <section className="kpi-grid">
+          <div className="kpi-card">
+            <div className="kpi-label">Total Orders</div>
+            <div className="kpi-value">{orders.length}</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">Out for Delivery</div>
+            <div className="kpi-value">{activeDeliveries}</div>
+          </div>
+          <div className="kpi-card gold-highlight">
+            <div className="kpi-label">Direct Revenue</div>
+            <div className="kpi-value">₹{totalRevenue}</div>
+          </div>
+        </section>
+
+        {activeTab === 'orders' ? (
+          <>
+            <div className="filter-bar">
+              {STATUS_FILTERS.map((f) => (
+                <button
+                  key={f.value}
+                  type="button"
+                  className={`filter-tab ${statusFilter === f.value ? 'active' : ''}`}
+                  onClick={() => setStatusFilter(f.value)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {loading ? (
+              <div className="empty-state">Loading orders...</div>
+            ) : filteredOrders.length === 0 ? (
+              <div className="empty-state">No orders in this stage right now.</div>
+            ) : (
+              <div className="orders-grid">
+                {filteredOrders.map((order) => {
+                  const shortId = String(order._id || '').slice(-4).toUpperCase();
+                  const status = order.status || 'new';
+                  const cleanCustomer = String(order.customerPhone || '').replace(/\D/g, '').slice(-10);
+                  const trackUrl = `${window.location.origin}/track/${order._id}`;
+
+                  return (
+                    <article key={order._id} className="order-card">
+                      <div>
+                        <div className="order-top">
+                          <div>
+                            <div className="order-meta">#{shortId} • {status.replace(/_/g, ' ').toUpperCase()}</div>
+                            <div className="order-customer">{order.customerName || 'Customer'}</div>
+                          </div>
+                          <div className="order-total">₹{order.totalAmount ?? 0}</div>
+                        </div>
+
+                        <div className="order-items">
+                          {(order.items || []).map((item, i) => (
+                            <div key={i} className="order-item-row">
+                              <span>{item.qty ?? item.quantity ?? 1}x {item.name}</span>
+                              {item.price != null && <span>₹{item.price}</span>}
+                            </div>
+                          ))}
+                          {order.freeGiftAdded && (
+                            <div className="free-gift-line">
+                              <Gift size={14} /> Free gift included
+                            </div>
+                          )}
+                        </div>
+
+                        {order.address && (
+                          <div className="order-address">
+                            <MapPin size={15} />
+                            <div>
+                              <div>{order.address}</div>
+                              {order.riderPhone && (
+                                <div style={{ marginTop: 4, fontWeight: 700 }}>
+                                  Rider: +91{order.riderPhone}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="action-row">
+                          {cleanCustomer ? (
+                            <a href={`tel:+91${cleanCustomer}`} className="btn-call">
+                              <Phone size={14} /> Call Customer
+                            </a>
+                          ) : (
+                            <span className="btn-call" style={{ opacity: 0.5 }}>
+                              <Phone size={14} /> No Phone
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            className="btn-rider"
+                            disabled={busyId === order._id}
+                            onClick={() => openRiderModal(order)}
+                          >
+                            <Truck size={14} /> Send to Rider
+                          </button>
+                        </div>
+
+                        <div className="status-row">
+                          <button
+                            type="button"
+                            disabled={busyId === order._id}
+                            className={`status-btn ${status === 'preparing' ? 'active-gold' : ''}`}
+                            onClick={() => handleStatusChange(order._id, 'preparing')}
+                          >
+                            <Clock size={12} /> Prep
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === order._id}
+                            className={`status-btn ${status === 'out_for_delivery' ? 'active-gold' : ''}`}
+                            onClick={() => handleStatusChange(order._id, 'out_for_delivery')}
+                          >
+                            <Truck size={12} /> Dispatched
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === order._id}
+                            className={`status-btn ${status === 'delivered' ? 'active-done' : ''}`}
+                            onClick={() => handleStatusChange(order._id, 'delivered')}
+                          >
+                            <CheckCircle2 size={12} /> Delivered
+                          </button>
+                        </div>
+
+                        {whatsappFallback?.orderId === order._id && (
+                          <div style={{ display: 'flex', gap: 10, marginTop: 8, fontSize: 12 }}>
+                            <a href={whatsappFallback.url} target="_blank" rel="noreferrer">
+                              Retry WhatsApp
+                            </a>
+                            <button
+                              type="button"
+                              className="rider-save-btn"
+                              onClick={() => navigator.clipboard?.writeText(whatsappFallback.text)}
+                            >
+                              Copy Text
+                            </button>
+                          </div>
+                        )}
+
+                        <div style={{ marginTop: 8 }}>
+                          <a href={trackUrl} target="_blank" rel="noreferrer" className="order-meta">
+                            Open Live Tracking Map →
+                          </a>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <section className="order-card">
+            <form onSubmit={handleAddDish} style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
               <input
                 type="text"
+                className="rider-input"
                 placeholder="Dish name"
                 value={newDish.name}
                 onChange={(e) => setNewDish((p) => ({ ...p, name: e.target.value }))}
@@ -301,59 +456,96 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
               />
               <input
                 type="number"
+                className="rider-input"
                 placeholder="Price (₹)"
                 value={newDish.price}
                 onChange={(e) => setNewDish((p) => ({ ...p, price: e.target.value }))}
                 required
               />
               <input type="file" accept="image/*" onChange={handleImagePick} />
-              <button type="submit" disabled={savingMenu}>
-                {savingMenu ? "Saving..." : "Add Dish"}
+              <button type="submit" className="rider-save-btn" disabled={savingMenu}>
+                {savingMenu ? 'Saving...' : 'Add Dish'}
               </button>
-            </div>
-          </form>
+            </form>
 
-          <div className="admin-grid">
-            {menuItems.map((item, idx) => (
-              <div key={idx} className="order-card">
-                {item.image && <img src={item.image} alt={item.name} className="dish-img" />}
-                <h3>{item.name}</h3>
-                <p>₹{item.price}</p>
-                <button type="button" disabled={savingMenu} onClick={() => handleDeleteDish(idx)}>
-                  Remove
-                </button>
-              </div>
-            ))}
-          </div>
-        </main>
-      )}
+            <div className="orders-grid" style={{ marginTop: 14 }}>
+              {menuItems.map((item, idx) => (
+                <div key={idx} className="order-card">
+                  {item.image && (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 12 }}
+                    />
+                  )}
+                  <div className="order-customer">{item.name}</div>
+                  <div className="order-total">₹{item.price}</div>
+                  <button
+                    type="button"
+                    className="status-btn"
+                    disabled={savingMenu}
+                    onClick={() => handleDeleteDish(idx)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
 
       {dispatchOrder && (
-        <div className="modal-backdrop">
-          <form className="modal-card" onSubmit={confirmDispatchRider}>
-            <h3>Check & Confirm Rider Number</h3>
-            <p>
-              Order #{String(dispatchOrder._id).slice(-4).toUpperCase()} for{" "}
-              <strong>{dispatchOrder.customerName}</strong>.
-            </p>
-            <label htmlFor="rider-phone-input">Rider WhatsApp Number (10 digits)</label>
-            <div className="modal-phone-row">
-              <span>+91</span>
+        <div
+          onClick={() => setDispatchOrder(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(17, 17, 17, 0.65)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: 16,
+            zIndex: 1000,
+          }}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={confirmDispatchRider}
+            className="rider-setup-bar"
+            style={{ maxWidth: 420, width: '100%', flexDirection: 'column', alignItems: 'stretch' }}
+          >
+            <div>
+              <div className="admin-kicker">Confirm Rider Number</div>
+              <div className="rider-setup-title" style={{ marginTop: 4 }}>
+                Order #{String(dispatchOrder._id || '').slice(-4).toUpperCase()} —{' '}
+                {dispatchOrder.customerName || 'Customer'}
+              </div>
+              <div className="rider-setup-sub">
+                Check or update the rider&apos;s 10-digit WhatsApp number before sending location.
+              </div>
+            </div>
+
+            <div className="rider-setup-right" style={{ justifyContent: 'flex-start' }}>
+              <span className="rider-save-btn">+91</span>
               <input
-                id="rider-phone-input"
                 type="tel"
                 maxLength={10}
+                className="rider-input"
+                style={{ flex: 1 }}
                 value={riderPhoneInput}
-                onChange={(e) => setRiderPhoneInput(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => setRiderPhoneInput(e.target.value.replace(/\D/g, ''))}
                 placeholder="9876543210"
                 required
               />
             </div>
-            <div className="modal-actions">
-              <button type="button" onClick={() => setDispatchOrder(null)}>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="filter-tab" onClick={() => setDispatchOrder(null)}>
                 Cancel
               </button>
-              <button type="submit">Confirm & Send to WhatsApp</button>
+              <button type="submit" className="rider-save-btn">
+                Confirm &amp; Send
+              </button>
             </div>
           </form>
         </div>

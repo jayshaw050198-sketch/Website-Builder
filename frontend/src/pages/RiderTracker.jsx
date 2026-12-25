@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 
 const API_BASE = 'https://website-builder-122.onrender.com';
@@ -11,6 +11,7 @@ export default function RiderTracker() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!orderId) return;
     if (!navigator.geolocation) {
       setError('GPS is not supported on this device/browser.');
       return;
@@ -27,7 +28,7 @@ export default function RiderTracker() {
         setError('');
 
         try {
-          await axios.post(`${API_BASE}/api/orders/${orderId}/location`, payload);
+          await axios.post(`${API_BASE}/api/track/${orderId}/location`, payload);
           setLastSynced(new Date().toLocaleTimeString());
         } catch (err) {
           console.error('GPS sync failed:', err);
@@ -96,6 +97,12 @@ export default function RiderTracker() {
         ) : (
           <p style={{ opacity: 0.8 }}>Acquiring GPS signal…</p>
         )}
+
+        <div style={{ marginTop: '18px' }}>
+          <Link to="/rider-dashboard" style={{ color: '#C59B27', fontSize: '12px', fontWeight: 700 }}>
+            Open All Active Deliveries →
+          </Link>
+        </div>
       </div>
     </div>
   );

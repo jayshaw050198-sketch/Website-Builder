@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import "./RiderOrder.css";
+import "./RiderDashboard.css";
 
 const API_URL = "https://website-builder-122.onrender.com";
 

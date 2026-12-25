@@ -1,8 +1,10 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import { Send, Sparkles, UtensilsCrossed, X, Gift, ShoppingBag, MapPin, Clock, ArrowLeft } from 'lucide-react';
 import './CustomerChat.css';
+
+const API_BASE = 'https://website-builder-122.onrender.com';
 
 export default function CustomerChat() {
   const { slug } = useParams();
@@ -11,10 +13,13 @@ export default function CustomerChat() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [activeOrderId, setActiveOrderId] = useState(() => localStorage.getItem(`activeOrderId:${slug}`) || '');
+  const [orderStatus, setOrderStatus] = useState('');
+  const [riderPhone, setRiderPhone] = useState('');
   const bottomRef = useRef(null);
 
   useEffect(() => {
-    axios.get(`https://website-builder-122.onrender.com/api/cafes/${slug}`).then((res) => {
+    axios.get(`${API_BASE}/api/cafes/${slug}`).then((res) => {
       const data = res.data;
       setCafe(data);
       setMessages([
@@ -25,6 +30,44 @@ export default function CustomerChat() {
       ]);
     });
   }, [slug]);
+
+  const syncOrderUpdates = useCallback(async () => {
+    if (!activeOrderId) return;
+    try {
+      const res = await axios.get(`${API_BASE}/api/track/${activeOrderId}`);
+      const order = res.data?.order;
+      if (!order) return;
+      if (order.status) setOrderStatus(order.status);
+      if (order.riderPhone) setRiderPhone(order.riderPhone);
+
+      const orderRes = await axios.get(`${API_BASE}/api/orders/${activeOrderId}`).catch(() => null);
+      const serverMessages = orderRes?.data?.messages;
+      if (Array.isArray(serverMessages) && serverMessages.length > 0) {
+        setMessages((prev) => {
+          const chatOnly = prev.filter((m) => m.role === 'user' || m.role === 'model');
+          const trackingCards = serverMessages
+            .filter((m) => m.type === 'live_tracking')
+            .map((m) => ({
+              role: 'tracking',
+              id: m._id || m.trackUrl,
+              text: m.text || 'Your rider is on the way!',
+              trackUrl: m.trackUrl || `${window.location.origin}/track/${activeOrderId}`,
+              customerLocation: m.customerLocation || null
+            }));
+          return [...chatOnly, ...trackingCards];
+        });
+      }
+    } catch {
+      // Ignore transient polling errors
+    }
+  }, [activeOrderId]);
+
+  useEffect(() => {
+    syncOrderUpdates();
+    if (!activeOrderId) return;
+    const timer = setInterval(syncOrderUpdates, 5000);
+    return () => clearInterval(timer);
+  }, [activeOrderId, syncOrderUpdates]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -40,11 +83,21 @@ export default function CustomerChat() {
     setLoading(true);
 
     try {
-      const res = await axios.post('https://website-builder-122.onrender.com/api/chat', {
-        messages: updated,
-        cafeSlug: cafe.slug
+      const historyForApi = updated.filter((m) => m.role === 'user' || m.role === 'model');
+      const res = await axios.post(`${API_BASE}/api/chat`, {
+        messages: historyForApi,
+        cafeSlug: cafe.slug,
+        orderId: activeOrderId || undefined
       });
+
+      const returnedOrderId = res.data?.orderId;
+      if (returnedOrderId) {
+        setActiveOrderId(returnedOrderId);
+        localStorage.setItem(`activeOrderId:${slug}`, returnedOrderId);
+      }
+
       setMessages([...updated, { role: 'model', text: res.data.reply }]);
+      if (returnedOrderId) syncOrderUpdates();
     } catch {
       setMessages([...updated, { role: 'model', text: '⚠️ Connection issue. Please try again.' }]);
     } finally {
@@ -55,6 +108,7 @@ export default function CustomerChat() {
   if (!cafe) return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>Loading Café...</div>;
 
   const availableMenu = (cafe.menu || []).filter((item) => item.available);
+  const trackUrl = activeOrderId ? `${window.location.origin}/track/${activeOrderId}` : '';
 
   return (
     <div className="storefront-shell">
@@ -82,6 +136,20 @@ export default function CustomerChat() {
       <div className="offer-banner">
         <Gift size={15} color="#D4AF37" />
         <span>Free <strong>{cafe.freeGiftItem}</strong> on direct orders above <strong>₹{cafe.freeGiftThreshold}</strong></span>
+        {activeOrderId && (
+          <span style={{ marginLeft: '12px' }}>
+            • Status: <strong>{orderStatus || 'active'}</strong>
+            {riderPhone ? ` (Rider +91${riderPhone})` : ''}
+            {orderStatus === 'out_for_delivery' && (
+              <>
+                {' '}
+                <Link to={`/track/${activeOrderId}`} style={{ color: '#C59B27', fontWeight: 700 }}>
+                  Track Live Map →
+                </Link>
+              </>
+            )}
+          </span>
+        )}
       </div>
 
       <main className="main-workspace">
@@ -134,11 +202,41 @@ export default function CustomerChat() {
           </div>
 
           <div className="chat-stream">
-            {messages.map((msg, idx) => (
-              <div key={idx} className={`msg-row ${msg.role}`}>
-                <div className={`msg-bubble ${msg.role}`}>{msg.text}</div>
-              </div>
-            ))}
+            {messages.map((msg, idx) => {
+              if (msg.role === 'tracking') {
+                return (
+                  <div key={msg.id || idx} className="msg-row model">
+                    <div
+                      className="msg-bubble model"
+                      style={{ border: '1px solid #C59B27', background: '#18181b', color: '#FBF6E9' }}
+                    >
+                      <div style={{ fontSize: '11px', fontWeight: 700, color: '#D4AF37', marginBottom: '4px' }}>
+                        RIDER DISPATCHED
+                      </div>
+                      <div>{msg.text}</div>
+                      {(msg.trackUrl || trackUrl) && (
+                        <div style={{ marginTop: '8px' }}>
+                          <a
+                            href={msg.trackUrl || trackUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: '#D4AF37', fontWeight: 700, textDecoration: 'none' }}
+                          >
+                            Track Rider Live →
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={idx} className={`msg-row ${msg.role}`}>
+                  <div className={`msg-bubble ${msg.role}`}>{msg.text}</div>
+                </div>
+              );
+            })}
             {loading && (
               <div className="msg-row model">
                 <div className="typing-badge"><Sparkles size={14} /> Typing...</div>
