@@ -2,29 +2,21 @@ const express = require("express");
 const jwt = require("jsonwebtoken");
 const router = express.Router();
 const Order = require("../models/Order");
-
-function requireAuth(req, res, next) {
-  try {
-    const token =
-      req.cookies?.token ||
-      (req.headers.authorization?.startsWith("Bearer ")
-        ? req.headers.authorization.split(" ")[1]
-        : null);
-
-    if (!token) {
-      return res.status(401).json({ error: "Not authenticated. Please log in." });
-    }
-
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
-    next();
-  } catch {
-    return res.status(401).json({ error: "Invalid or expired session." });
-  }
-}
+const requireAdmin = require("../middleware/requireAdmin");
 
 function getCafeScope(req) {
-  const businessId = req.user?.businessId || req.user?.id || req.business?._id || null;
-  const cafeSlug = req.user?.cafeSlug || req.user?.slug || req.business?.slug || null;
+  const businessId =
+    req.businessId ||
+    req.admin?.businessId ||
+    req.user?.businessId ||
+    req.business?._id ||
+    null;
+  const cafeSlug =
+    req.admin?.slug ||
+    req.user?.cafeSlug ||
+    req.user?.slug ||
+    req.business?.slug ||
+    null;
 
   const conditions = [];
   if (businessId) conditions.push({ businessId });
@@ -50,13 +42,13 @@ async function geocodeAddress(address) {
   return null;
 }
 
-router.get("/", requireAuth, async (req, res) => {
+// GET /api/orders - Scoped strictly to logged-in cafe
+router.get("/", requireAdmin, async (req, res) => {
   try {
     const conditions = getCafeScope(req);
     if (conditions.length === 0) {
       return res.status(403).json({ error: "No cafe scope associated with this account." });
     }
-
     const orders = await Order.find({ $or: conditions }).sort({ createdAt: -1 });
     return res.json(orders);
   } catch (err) {
@@ -65,6 +57,7 @@ router.get("/", requireAuth, async (req, res) => {
   }
 });
 
+// GET /api/orders/rider-queue - Must stay ABOVE /:orderId
 router.get("/rider-queue", async (req, res) => {
   try {
     const phone = String(req.query.phone || "").replace(/\D/g, "").slice(-10);
@@ -86,7 +79,7 @@ router.get("/rider-queue", async (req, res) => {
   }
 });
 
-router.patch("/:orderId/status", requireAuth, async (req, res) => {
+router.patch("/:orderId/status", requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
     const allowed = ["new", "preparing", "out_for_delivery", "delivered", "cancelled"];
@@ -112,7 +105,7 @@ router.patch("/:orderId/status", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/:orderId/dispatch-rider", requireAuth, async (req, res) => {
+router.post("/:orderId/dispatch-rider", requireAdmin, async (req, res) => {
   try {
     const { orderId } = req.params;
     const origin = req.body.origin || "https://website-builder-1-fmlx.onrender.com";
