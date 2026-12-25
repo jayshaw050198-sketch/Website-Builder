@@ -1,535 +1,655 @@
-import { useState, useEffect, useRef } from 'react';
-import axios from 'axios';
-import {
-  Phone,
-  MapPin,
-  Gift,
-  RefreshCw,
-  CheckCircle2,
-  Truck,
-  Clock,
-  UserCheck,
-  LogOut,
-  Plus,
-  Trash2,
-  ImagePlus
-} from 'lucide-react';
-import './AdminOrders.css';
+import { useState, useEffect, useCallback } from "react";
+import axios from "axios";
 
-const ORDERS_API = 'https://website-builder-122.onrender.com/api/orders';
+const API_URL = "https://website-builder-122.onrender.com";
+
+const STATUS_OPTIONS = [
+  { value: "new", label: "New", color: "#3b82f6" },
+  { value: "preparing", label: "Preparing", color: "#f59e0b" },
+  { value: "out_for_delivery", label: "Out for Delivery", color: "#a855f7" },
+  { value: "delivered", label: "Delivered", color: "#22c55e" },
+];
 
 export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
+  const [activeTab, setActiveTab] = useState("orders");
   const [orders, setOrders] = useState([]);
-  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'menu'
-  const [filter, setFilter] = useState('all');
-  const [riderPhone, setRiderPhone] = useState(
-    business?.riderPhone || localStorage.getItem('cafe_rider_phone') || ''
-  );
-  const [riderSavedToast, setRiderSavedToast] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState(null);
 
-  // Menu form states + Base64 upload
-  const [menu, setMenu] = useState(business?.menu || []);
-  const [newItemName, setNewItemName] = useState('');
-  const [newItemPrice, setNewItemPrice] = useState('');
-  const [newItemCat, setNewItemCat] = useState('Specials');
-  const [dishFile, setDishFile] = useState(null);
-  const [dishPreview, setDishPreview] = useState('');
-  const [uploadingDish, setUploadingDish] = useState(false);
-  const prevCountRef = useRef(0);
+  // Rider confirmation modal state
+  const [dispatchOrder, setDispatchOrder] = useState(null);
+  const [riderPhoneInput, setRiderPhoneInput] = useState("");
+  const [whatsappFallback, setWhatsappFallback] = useState(null);
 
-  const playAlertSound = () => {
+  // Menu state
+  const [menuItems, setMenuItems] = useState(business?.menu || []);
+  const [newDish, setNewDish] = useState({ name: "", price: "", image: "" });
+  const [savingMenu, setSavingMenu] = useState(false);
+
+  const fetchOrders = useCallback(async () => {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      osc.frequency.setValueAtTime(880, ctx.currentTime);
-      osc.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.25);
-    } catch {}
-  };
-
-  const fetchOrders = async () => {
-    try {
-      const res = await axios.get(ORDERS_API, { withCredentials: true });
-      const list = Array.isArray(res.data) ? res.data : [];
-      if (prevCountRef.current > 0 && list.length > prevCountRef.current) {
-        playAlertSound();
-      }
-      prevCountRef.current = list.length;
-      setOrders(list);
+      setError("");
+      const res = await axios.get(`${API_URL}/api/orders`, {
+        withCredentials: true,
+      });
+      setOrders(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      if (err.response?.status === 401 && onLogout) onLogout();
+      setError(err.response?.data?.error || "Failed to load orders.");
+    } finally {
+      setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchOrders();
-    const interval = setInterval(fetchOrders, 5000);
-    return () => clearInterval(interval);
-  }, []);
+    const timer = setInterval(fetchOrders, 10000);
+    return () => clearInterval(timer);
+  }, [fetchOrders]);
 
-  const handleLogout = async () => {
-    await axios
-      .post('https://website-builder-122.onrender.com/api/auth/logout', {}, { withCredentials: true })
-      .catch(() => {});
-    if (onLogout) onLogout();
-  };
+  useEffect(() => {
+    if (business?.menu) setMenuItems(business.menu);
+  }, [business]);
 
-  const handleSaveRider = (e) => {
-    e.preventDefault();
-    const cleaned = riderPhone.replace(/\D/g, '').slice(-10);
-    setRiderPhone(cleaned);
-    localStorage.setItem('cafe_rider_phone', cleaned);
-    setRiderSavedToast(true);
-    setTimeout(() => setRiderSavedToast(false), 2000);
-  };
-
-  const updateStatus = async (orderId, newStatus) => {
+  const handleStatusChange = async (orderId, newStatus) => {
+    setBusyId(orderId);
     try {
-      await axios.patch(
-        `${ORDERS_API}/${orderId}/status`,
+      const res = await axios.patch(
+        `${API_URL}/api/orders/${orderId}/status`,
         { status: newStatus },
         { withCredentials: true }
       );
-      fetchOrders();
+      setOrders((prev) =>
+        prev.map((o) => (o._id === orderId ? res.data : o))
+      );
     } catch (err) {
-      console.error('Status update failed:', err);
+      alert(err.response?.data?.error || "Could not update order status.");
+    } finally {
+      setBusyId(null);
     }
   };
 
-const handleSendToRider = async (order) => {
-  const origin = window.location.origin;
-  const riderUrl = `${origin}/rider/${order._id}`;
-  const shortId = String(order._id || "").slice(-4).toUpperCase();
-
-  const itemsList = (order.items || [])
-    .map((i) => `- ${i.qty ?? i.quantity ?? 1}x ${i.name}`)
-    .join("\n");
-
-  const cleanCustomer = String(order.customerPhone || "")
-    .replace(/\D/g, "")
-    .slice(-10);
-  const customerPart = cleanCustomer ? ` (+91${cleanCustomer})` : "";
-
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    `${order.address || ""}, Rourkela`
-  )}`;
-
-  const text = [
-    `NEW DELIVERY - #${shortId}`,
-    `Customer: ${order.customerName || "Customer"}${customerPart}`,
-    `Address: ${order.address || "N/A"}`,
-    `Customer Map: ${mapsUrl}`,
-    `Items:\n${itemsList || "- See order"}`,
-    `Collect: Rs. ${order.totalAmount ?? 0}`,
-    "",
-    "Please turn on your phone GPS & open this link to share live location with the customer:",
-    riderUrl
-  ].join("\n");
-
-  const rawRider =
-    order.riderPhone ||
-    business?.riderPhone ||
-    (typeof riderPhone !== "undefined" ? riderPhone : "");
-  const cleanRider = String(rawRider).replace(/\D/g, "").slice(-10);
-
-  const params = new URLSearchParams({ text });
-  if (cleanRider.length === 10) {
-    params.set("phone", `91${cleanRider}`);
-  }
-  const whatsappUrl = `https://api.whatsapp.com/send?${params.toString()}`;
-
-  // 1. Open WhatsApp cleanly
-  const a = document.createElement("a");
-  a.href = whatsappUrl;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-
-  // 2. Geocode address & push map card into customer AI chat
-  setBusyId(order._id);
-  try {
-    const res = await axios.post(
-      `${API_URL}/api/orders/${order._id}/dispatch-rider`,
-      { origin },
-      { withCredentials: true }
-    );
-    setOrders((prev) =>
-      prev.map((o) => (o._id === order._id ? res.data : o))
-    );
-  } catch (err) {
-    console.error("Failed to dispatch rider:", err);
-  } finally {
-    setBusyId(null);
-  }
-};
-
-  const saveMenuToDB = async (updatedMenu) => {
-    setMenu(updatedMenu);
-    const res = await axios.put(
-      'https://website-builder-122.onrender.com/api/cafes/menu',
-      { menu: updatedMenu },
-      { withCredentials: true }
-    );
-    if (onBusinessUpdate) onBusinessUpdate(res.data);
+  // Step 1: Open modal so admin can check or update rider number
+  const openRiderModal = (order) => {
+    const existing =
+      order.riderPhone || business?.riderPhone || "";
+    const clean = String(existing).replace(/\D/g, "").slice(-10);
+    setRiderPhoneInput(clean);
+    setDispatchOrder(order);
   };
 
-  const handleDishFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setDishFile(file);
-    setDishPreview(URL.createObjectURL(file));
-  };
-
-  const handleAddMenuItem = async (e) => {
+  // Step 2: Confirm rider number -> save to DB, notify customer page, send WhatsApp
+  const confirmDispatchRider = async (e) => {
     e.preventDefault();
-    if (!newItemName.trim() || !newItemPrice || uploadingDish) return;
-    setUploadingDish(true);
+    if (!dispatchOrder) return;
+
+    const cleanRider = String(riderPhoneInput || "").replace(/\D/g, "").slice(-10);
+    if (cleanRider.length !== 10) {
+      alert("Please enter a valid 10-digit rider mobile number.");
+      return;
+    }
+
+    const order = dispatchOrder;
+    const origin = window.location.origin;
+    const riderDashboardUrl = `${origin}/rider-dashboard`;
+    const shortId = String(order._id || "").slice(-4).toUpperCase();
+
+    const cleanCustomer = String(order.customerPhone || "")
+      .replace(/\D/g, "")
+      .slice(-10);
+    const customerPart = cleanCustomer ? ` (+91${cleanCustomer})` : "";
+
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      `${order.address || ""}, Rourkela`
+    )}`;
+
+    const itemsList = (order.items || [])
+      .map((i) => `- ${i.qty ?? i.quantity ?? 1}x ${i.name}`)
+      .join("\n");
+
+    const text = [
+      `NEW DELIVERY - #${shortId}`,
+      `Customer: ${order.customerName || "Customer"}${customerPart}`,
+      `Address: ${order.address || "N/A"}`,
+      `Customer Location: ${mapsUrl}`,
+      `Items:\n${itemsList || "- See order"}`,
+      `Collect: Rs. ${order.totalAmount ?? 0}`,
+      "",
+      "Open Rider Dashboard to share live GPS with the customer:",
+      riderDashboardUrl,
+    ].join("\n");
+
+    const params = new URLSearchParams({
+      phone: `91${cleanRider}`,
+      text,
+    });
+    const whatsappUrl = `https://api.whatsapp.com/send?${params.toString()}`;
+
+    // Open WhatsApp immediately on click
+    const a = document.createElement("a");
+    a.href = whatsappUrl;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    setWhatsappFallback({ orderId: order._id, url: whatsappUrl, text });
+    setDispatchOrder(null);
+    setBusyId(order._id);
 
     try {
-      let imageUrl = 'https://unsplash.com';
-
-      if (dishFile) {
-        if (dishFile.size > 5 * 1024 * 1024) {
-          alert('Please select an image smaller than 5 MB.');
-          return;
-        }
-        imageUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result);
-          reader.onerror = reject;
-          reader.readAsDataURL(dishFile);
-        });
-      }
-
-      const updated = [
-        ...menu,
-        {
-          name: newItemName.trim(),
-          price: Number(newItemPrice),
-          category: newItemCat,
-          image: imageUrl,
-          available: true
-        }
-      ];
-
-      setNewItemName('');
-      setNewItemPrice('');
-      setDishFile(null);
-      setDishPreview('');
-      await saveMenuToDB(updated);
+      const res = await axios.post(
+        `${API_URL}/api/orders/${order._id}/dispatch-rider`,
+        { origin, riderPhone: cleanRider },
+        { withCredentials: true }
+      );
+      setOrders((prev) =>
+        prev.map((o) => (o._id === order._id ? res.data : o))
+      );
+    } catch (err) {
+      alert(
+        err.response?.data?.error ||
+          "WhatsApp opened, but failed to notify customer page."
+      );
     } finally {
-      setUploadingDish(false);
+      setBusyId(null);
     }
   };
 
-  const toggleItemAvailability = async (idx) => {
-    const updated = menu.map((item, i) =>
-      i === idx ? { ...item, available: !item.available } : item
-    );
-    await saveMenuToDB(updated);
+  const handleImagePick = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setNewDish((prev) => ({ ...prev, image: reader.result }));
+    };
+    reader.readAsDataURL(file);
   };
 
-  const deleteMenuItem = async (idx) => {
-    const updated = menu.filter((_, i) => i !== idx);
-    await saveMenuToDB(updated);
+  const saveMenuToDB = async (updatedMenu) => {
+    setSavingMenu(true);
+    try {
+      const res = await axios.put(
+        `${API_URL}/api/cafes/menu`,
+        { menu: updatedMenu },
+        { withCredentials: true }
+      );
+      setMenuItems(updatedMenu);
+      if (onBusinessUpdate && res.data?.business) {
+        onBusinessUpdate(res.data.business);
+      }
+      setNewDish({ name: "", price: "", image: "" });
+    } catch (err) {
+      alert(err.response?.data?.error || "Failed to save menu.");
+    } finally {
+      setSavingMenu(false);
+    }
   };
 
-  const totalRevenue = orders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-  const filteredOrders = orders.filter((o) => (filter === 'all' ? true : o.status === filter));
+  const handleAddDish = (e) => {
+    e.preventDefault();
+    if (!newDish.name.trim() || !newDish.price) return;
+    saveMenuToDB([
+      ...menuItems,
+      {
+        name: newDish.name.trim(),
+        price: Number(newDish.price),
+        image: newDish.image || "",
+      },
+    ]);
+  };
+
+  const handleDeleteDish = (idx) => {
+    saveMenuToDB(menuItems.filter((_, i) => i !== idx));
+  };
+
+  const handleLogoutClick = async () => {
+    try {
+      await axios.post(`${API_URL}/api/auth/logout`, {}, { withCredentials: true });
+    } catch {
+      // ignore
+    }
+    if (onLogout) onLogout();
+  };
 
   return (
-    <div className="admin-page">
-      <div className="admin-wrapper">
-        <div className="admin-header">
-          <div>
-            <span className="admin-kicker">Owner Command Center • /{business?.slug}</span>
-            <h1 className="admin-title">{business?.name || 'Café'} — Dashboard</h1>
-          </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              className="sync-btn"
-              onClick={() => setActiveTab(activeTab === 'orders' ? 'menu' : 'orders')}
-            >
-              {activeTab === 'orders' ? 'Manage Menu' : '← Back to Orders'}
-            </button>
-            <button className="sync-btn" onClick={fetchOrders}>
-              <RefreshCw size={14} /> Sync
-            </button>
-            <button className="sync-btn" onClick={handleLogout}>
-              <LogOut size={14} /> Logout
-            </button>
-          </div>
+    <div style={styles.page}>
+      <header style={styles.header}>
+        <div>
+          <h1 style={styles.title}>{business?.name || "Cafe"} — Owner Admin</h1>
+          <p style={styles.subtitle}>Manage live orders, riders & menu</p>
         </div>
+        <div style={{ display: "flex", gap: "10px" }}>
+          <button
+            onClick={() => setActiveTab("orders")}
+            style={{
+              ...styles.tabBtn,
+              ...(activeTab === "orders" ? styles.tabActive : {}),
+            }}
+          >
+            Orders ({orders.length})
+          </button>
+          <button
+            onClick={() => setActiveTab("menu")}
+            style={{
+              ...styles.tabBtn,
+              ...(activeTab === "menu" ? styles.tabActive : {}),
+            }}
+          >
+            Menu ({menuItems.length})
+          </button>
+          <button onClick={handleLogoutClick} style={styles.logoutBtn}>
+            Logout
+          </button>
+        </div>
+      </header>
 
-        {activeTab === 'menu' ? (
-          <div className="kpi-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: '20px' }}>
-              Live Café Menu Manager
-            </h2>
-            <form
-              onSubmit={handleAddMenuItem}
-              style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}
-            >
-              <input
-                className="rider-input"
-                style={{ flex: 2, minWidth: '160px' }}
-                placeholder="Dish name (e.g. Masala Chai)"
-                value={newItemName}
-                onChange={(e) => setNewItemName(e.target.value)}
-                required
-              />
-              <input
-                className="rider-input"
-                style={{ width: '100px' }}
-                type="number"
-                placeholder="Price ₹"
-                value={newItemPrice}
-                onChange={(e) => setNewItemPrice(e.target.value)}
-                required
-              />
-              <input
-                className="rider-input"
-                style={{ width: '130px' }}
-                placeholder="Category"
-                value={newItemCat}
-                onChange={(e) => setNewItemCat(e.target.value)}
-              />
+      {activeTab === "orders" && (
+        <main style={styles.container}>
+          {error && <div style={styles.errorBox}>{error}</div>}
+          {loading ? (
+            <p style={{ color: "#aaa" }}>Loading orders...</p>
+          ) : orders.length === 0 ? (
+            <p style={{ color: "#aaa" }}>No orders yet.</p>
+          ) : (
+            <div style={styles.grid}>
+              {orders.map((order) => {
+                const shortId = String(order._id).slice(-4).toUpperCase();
+                const statusInfo =
+                  STATUS_OPTIONS.find((s) => s.value === order.status) ||
+                  STATUS_OPTIONS[0];
+                const trackUrl = `${window.location.origin}/track/${order._id}`;
 
-              <label
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '9px 14px',
-                  borderRadius: '999px',
-                  border: '1.5px dashed #C59B27',
-                  backgroundColor: '#fbf6e9',
-                  color: '#9E7916',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer'
-                }}
-              >
-                <ImagePlus size={14} />
-                {dishFile ? dishFile.name.slice(0, 14) + '...' : 'Pick Dish Photo'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleDishFileChange}
-                  style={{ display: 'none' }}
-                />
-              </label>
-
-              {dishPreview && (
-                <img
-                  src={dishPreview}
-                  alt="Preview"
-                  style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '8px',
-                    objectFit: 'cover',
-                    border: '1px solid #C59B27'
-                  }}
-                />
-              )}
-
-              <button type="submit" className="rider-save-btn" disabled={uploadingDish}>
-                <Plus size={14} /> {uploadingDish ? 'Uploading...' : 'Add Dish'}
-              </button>
-            </form>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {menu.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="order-address"
-                  style={{ justifyContent: 'space-between', alignItems: 'center' }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <img
-                      src={item.image || 'https://unsplash.com'}
-                      alt={item.name}
-                      style={{
-                        width: '44px',
-                        height: '44px',
-                        borderRadius: '10px',
-                        objectFit: 'cover'
-                      }}
-                    />
-                    <div>
-                      <strong>{item.name}</strong>{' '}
-                      <span style={{ color: 'var(--gold-dark)', fontWeight: 700 }}>
-                        ₹{item.price}
-                      </span>
+                return (
+                  <div key={order._id} style={styles.card}>
+                    <div style={styles.cardTop}>
+                      <div>
+                        <span style={styles.orderId}>#{shortId}</span>
+                        <h3 style={styles.customerName}>
+                          {order.customerName || "Customer"}
+                        </h3>
+                        <p style={styles.meta}>
+                          {order.customerPhone || "No phone"}
+                        </p>
+                      </div>
                       <span
                         style={{
-                          fontSize: '11px',
-                          color: 'var(--text-muted)',
-                          marginLeft: '8px'
+                          ...styles.badge,
+                          backgroundColor: statusInfo.color,
                         }}
                       >
-                        ({item.category})
+                        {statusInfo.label}
                       </span>
                     </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      type="button"
-                      onClick={() => toggleItemAvailability(idx)}
-                      className={`status-btn ${item.available ? 'active-done' : ''}`}
-                      style={{ padding: '6px 12px' }}
-                    >
-                      {item.available ? 'In Stock' : 'Out of Stock'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteMenuItem(idx)}
-                      className="status-btn"
-                      style={{ padding: '6px 10px', color: '#b91c1c' }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <>
-            <form className="rider-setup-bar" onSubmit={handleSaveRider}>
-              <div className="rider-setup-left">
-                <UserCheck size={18} color="#9E7916" />
-                <div>
-                  <p className="rider-setup-title">Delivery Boy WhatsApp</p>
-                  <p className="rider-setup-sub">Save rider number once for 1-tap dispatch</p>
-                </div>
-              </div>
-              <div className="rider-setup-right">
-                <input
-                  type="tel"
-                  maxLength={10}
-                  placeholder="98610XXXXX"
-                  value={riderPhone}
-                  onChange={(e) => setRiderPhone(e.target.value)}
-                  className="rider-input"
-                />
-                <button type="submit" className="rider-save-btn">
-                  {riderSavedToast ? '✓ Saved!' : 'Save'}
-                </button>
-              </div>
-            </form>
 
-            <div className="kpi-grid">
-              <div className="kpi-card">
-                <p className="kpi-label">Orders</p>
-                <p className="kpi-value">{orders.length}</p>
-              </div>
-              <div className="kpi-card">
-                <p className="kpi-label">Direct Revenue</p>
-                <p className="kpi-value">₹{totalRevenue}</p>
-              </div>
-              <div className="kpi-card gold-highlight">
-                <p className="kpi-label">Zomato Cut Saved</p>
-                <p className="kpi-value">₹{Math.round(totalRevenue * 0.3)}</p>
-              </div>
-            </div>
+                    {order.address && (
+                      <p style={styles.address}>Address: {order.address}</p>
+                    )}
 
-            <div className="filter-bar">
-              {['all', 'new', 'preparing', 'out_for_delivery', 'delivered'].map((tab) => (
-                <button
-                  key={tab}
-                  className={`filter-tab ${filter === tab ? 'active' : ''}`}
-                  onClick={() => setFilter(tab)}
-                >
-                  {tab.replace(/_/g, ' ').toUpperCase()}
-                </button>
-              ))}
-            </div>
+                    {order.riderPhone && (
+                      <p style={{ fontSize: "12px", color: "#d4af37", margin: 0 }}>
+                        Assigned Rider: +91{order.riderPhone}
+                      </p>
+                    )}
 
-            {filteredOrders.length === 0 ? (
-              <div className="empty-state">
-                No orders yet. Share <code>/{business?.slug}</code> with customers!
-              </div>
-            ) : (
-              <div className="orders-grid">
-                {filteredOrders.map((order) => (
-                  <div key={order._id} className="order-card">
-                    <div>
-                      <div className="order-top">
-                        <div>
-                          <span className="order-meta">
-                            #{order._id.slice(-4).toUpperCase()} • {order.orderType.toUpperCase()}
-                          </span>
-                          <h3 className="order-customer">{order.customerName}</h3>
-                        </div>
-                        <span className="order-total">₹{order.totalAmount}</span>
-                      </div>
-                      <div className="order-items">
-                        {(order.items || []).map((i, idx) => (
-                          <div key={idx} className="order-item-row">
-                            <span>
-                              {i.qty}x {i.name}
-                            </span>
-                            <span>₹{i.price * i.qty}</span>
-                          </div>
-                        ))}
-                        {order.freeGiftAdded && (
-                          <div className="free-gift-line">
-                            <Gift size={14} /> Free {business?.freeGiftItem}
-                          </div>
-                        )}
-                      </div>
-                      <div className="order-address">
-                        <MapPin size={16} color="#C59B27" />
-                        <span>{order.address}</span>
-                      </div>
+                    <ul style={styles.itemList}>
+                      {(order.items || []).map((item, i) => (
+                        <li key={i}>
+                          {item.qty ?? item.quantity ?? 1}x {item.name}
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div style={styles.totalRow}>
+                      <span>Total</span>
+                      <strong style={{ color: "#d4af37" }}>
+                        ₹{order.totalAmount ?? 0}
+                      </strong>
                     </div>
 
-                    <div>
-                      <div className="action-row">
-                        <a href={`tel:${order.customerPhone}`} className="btn-call">
-                          <Phone size={14} /> Call {order.customerPhone}
+                    <div style={styles.controls}>
+                      <select
+                        value={order.status || "new"}
+                        disabled={busyId === order._id}
+                        onChange={(e) =>
+                          handleStatusChange(order._id, e.target.value)
+                        }
+                        style={styles.select}
+                      >
+                        {STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        onClick={() => openRiderModal(order)}
+                        disabled={busyId === order._id}
+                        style={styles.riderBtn}
+                      >
+                        Send to Rider
+                      </button>
+                    </div>
+
+                    {whatsappFallback?.orderId === order._id && (
+                      <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                        <a
+                          href={whatsappFallback.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: "#22c55e", fontSize: "12px", fontWeight: 700 }}
+                        >
+                          Retry WhatsApp
                         </a>
                         <button
                           type="button"
-                          onClick={() => handleSendToRider(order)}
-                          className="btn-rider"
+                          onClick={() =>
+                            navigator.clipboard?.writeText(whatsappFallback.text)
+                          }
+                          style={styles.copyBtn}
                         >
-                          <Truck size={14} /> Send to Rider
+                          Copy Message
                         </button>
                       </div>
-                      <div className="status-row">
-                        <button
-                          className={`status-btn ${order.status === 'preparing' ? 'active-gold' : ''}`}
-                          onClick={() => updateStatus(order._id, 'preparing')}
-                        >
-                          <Clock size={12} /> Accept
-                        </button>
-                        <button
-                          className={`status-btn ${order.status === 'out_for_delivery' ? 'active-gold' : ''}`}
-                          onClick={() => updateStatus(order._id, 'out_for_delivery')}
-                        >
-                          <Truck size={12} /> On Way
-                        </button>
-                        <button
-                          className={`status-btn ${order.status === 'delivered' ? 'active-done' : ''}`}
-                          onClick={() => updateStatus(order._id, 'delivered')}
-                        >
-                          <CheckCircle2 size={12} /> Done
-                        </button>
-                      </div>
-                    </div>
+                    )}
+
+                    <a
+                      href={trackUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={styles.trackLink}
+                    >
+                      Open Customer Tracking Page →
+                    </a>
                   </div>
-                ))}
+                );
+              })}
+            </div>
+          )}
+        </main>
+      )}
+
+      {activeTab === "menu" && (
+        <main style={styles.container}>
+          <form onSubmit={handleAddDish} style={styles.menuForm}>
+            <h3 style={{ margin: "0 0 12px 0", color: "#d4af37" }}>
+              Add New Dish
+            </h3>
+            <div style={styles.formRow}>
+              <input
+                type="text"
+                placeholder="Dish name"
+                value={newDish.name}
+                onChange={(e) =>
+                  setNewDish((p) => ({ ...p, name: e.target.value }))
+                }
+                required
+                style={styles.input}
+              />
+              <input
+                type="number"
+                placeholder="Price (₹)"
+                value={newDish.price}
+                onChange={(e) =>
+                  setNewDish((p) => ({ ...p, price: e.target.value }))
+                }
+                required
+                style={styles.input}
+              />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleImagePick}
+                style={{ color: "#ccc" }}
+              />
+              <button type="submit" disabled={savingMenu} style={styles.riderBtn}>
+                {savingMenu ? "Saving..." : "Add Dish"}
+              </button>
+            </div>
+          </form>
+
+          <div style={styles.grid}>
+            {menuItems.map((item, idx) => (
+              <div key={idx} style={styles.card}>
+                {item.image && (
+                  <img src={item.image} alt={item.name} style={styles.dishImg} />
+                )}
+                <h3 style={{ margin: "8px 0 4px" }}>{item.name}</h3>
+                <p style={{ color: "#d4af37", fontWeight: 700, margin: 0 }}>
+                  ₹{item.price}
+                </p>
+                <button
+                  onClick={() => handleDeleteDish(idx)}
+                  disabled={savingMenu}
+                  style={styles.deleteBtn}
+                >
+                  Remove
+                </button>
               </div>
-            )}
-          </>
-        )}
-      </div>
+            ))}
+          </div>
+        </main>
+      )}
+
+      {/* Rider Number Verification Modal */}
+      {dispatchOrder && (
+        <div style={styles.modalBackdrop}>
+          <form onSubmit={confirmDispatchRider} style={styles.modalCard}>
+            <h3 style={{ margin: 0, color: "#d4af37" }}>
+              Check & Confirm Rider Number
+            </h3>
+            <p style={{ margin: "6px 0 12px", fontSize: "13px", color: "#ccc" }}>
+              Order #{String(dispatchOrder._id).slice(-4).toUpperCase()} for{" "}
+              <strong>{dispatchOrder.customerName}</strong>. Confirm or update
+              the rider's WhatsApp number before dispatching.
+            </p>
+
+            <label style={{ fontSize: "12px", color: "#aaa" }}>
+              Rider WhatsApp Number (10 digits)
+            </label>
+            <div style={{ display: "flex", gap: "8px", marginTop: "6px" }}>
+              <span style={styles.prefixBox}>+91</span>
+              <input
+                type="tel"
+                maxLength={10}
+                value={riderPhoneInput}
+                onChange={(e) =>
+                  setRiderPhoneInput(e.target.value.replace(/\D/g, ""))
+                }
+                placeholder="9876543210"
+                required
+                style={{ ...styles.input, flex: 1 }}
+              />
+            </div>
+
+            <div style={{ display: "flex", gap: "10px", marginTop: "16px", justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                onClick={() => setDispatchOrder(null)}
+                style={styles.tabBtn}
+              >
+                Cancel
+              </button>
+              <button type="submit" style={styles.riderBtn}>
+                Confirm & Send to WhatsApp
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
+
+const styles = {
+  page: {
+    minHeight: "100vh",
+    backgroundColor: "#0b0b0c",
+    color: "#f5f5f5",
+    fontFamily: "system-ui, -apple-system, sans-serif",
+    paddingBottom: "80px",
+  },
+  header: {
+    display: "flex",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: "12px",
+    padding: "20px 24px",
+    borderBottom: "1px solid #222",
+    backgroundColor: "#111113",
+  },
+  title: { margin: 0, fontSize: "20px", color: "#d4af37" },
+  subtitle: { margin: "4px 0 0", fontSize: "13px", color: "#888" },
+  tabBtn: {
+    padding: "8px 14px",
+    borderRadius: "8px",
+    border: "1px solid #333",
+    backgroundColor: "#1a1a1d",
+    color: "#ddd",
+    cursor: "pointer",
+    fontWeight: 600,
+  },
+  tabActive: { borderColor: "#d4af37", color: "#d4af37" },
+  logoutBtn: {
+    padding: "8px 14px",
+    borderRadius: "8px",
+    border: "1px solid #ef4444",
+    backgroundColor: "transparent",
+    color: "#ef4444",
+    cursor: "pointer",
+    fontWeight: 600,
+  },
+  container: { maxWidth: "1100px", margin: "0 auto", padding: "24px" },
+  errorBox: {
+    padding: "12px",
+    borderRadius: "8px",
+    backgroundColor: "#3b1212",
+    color: "#fca5a5",
+    marginBottom: "16px",
+  },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
+    gap: "16px",
+  },
+  card: {
+    backgroundColor: "#151518",
+    border: "1px solid #27272a",
+    borderRadius: "12px",
+    padding: "16px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+  },
+  cardTop: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
+  orderId: { fontSize: "12px", color: "#d4af37", fontWeight: 700 },
+  customerName: { margin: "2px 0", fontSize: "16px" },
+  meta: { margin: 0, fontSize: "13px", color: "#a1a1aa" },
+  badge: {
+    fontSize: "11px",
+    fontWeight: 700,
+    padding: "4px 8px",
+    borderRadius: "999px",
+    color: "#fff",
+  },
+  address: { fontSize: "13px", color: "#d4d4d8", margin: 0 },
+  itemList: { margin: 0, paddingLeft: "18px", fontSize: "13px", color: "#e4e4e7" },
+  totalRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    borderTop: "1px solid #27272a",
+    paddingTop: "8px",
+    fontSize: "15px",
+  },
+  controls: { display: "flex", gap: "8px" },
+  select: {
+    flex: 1,
+    padding: "8px",
+    borderRadius: "8px",
+    backgroundColor: "#09090b",
+    color: "#fff",
+    border: "1px solid #3f3f46",
+  },
+  riderBtn: {
+    padding: "8px 14px",
+    borderRadius: "8px",
+    border: "none",
+    backgroundColor: "#d4af37",
+    color: "#111",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  copyBtn: {
+    fontSize: "12px",
+    padding: "3px 8px",
+    borderRadius: "6px",
+    border: "1px solid #444",
+    backgroundColor: "#111",
+    color: "#fff",
+    cursor: "pointer",
+  },
+  trackLink: { fontSize: "12px", color: "#d4af37", textDecoration: "none" },
+  menuForm: {
+    backgroundColor: "#151518",
+    border: "1px solid #27272a",
+    borderRadius: "12px",
+    padding: "16px",
+    marginBottom: "20px",
+  },
+  formRow: { display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" },
+  input: {
+    padding: "8px 12px",
+    borderRadius: "8px",
+    border: "1px solid #3f3f46",
+    backgroundColor: "#09090b",
+    color: "#fff",
+    minWidth: "160px",
+  },
+  dishImg: { width: "100%", height: "150px", objectFit: "cover", borderRadius: "8px" },
+  deleteBtn: {
+    marginTop: "8px",
+    padding: "6px 10px",
+    borderRadius: "6px",
+    border: "1px solid #ef4444",
+    backgroundColor: "transparent",
+    color: "#ef4444",
+    cursor: "pointer",
+    fontSize: "12px",
+  },
+  modalBackdrop: {
+    position: "fixed",
+    inset: 0,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "16px",
+    zIndex: 1000,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: "420px",
+    backgroundColor: "#151518",
+    border: "1px solid #d4af37",
+    borderRadius: "12px",
+    padding: "20px",
+  },
+  prefixBox: {
+    display: "inline-flex",
+    alignItems: "center",
+    padding: "0 10px",
+    borderRadius: "8px",
+    border: "1px solid #3f3f46",
+    backgroundColor: "#222",
+    color: "#d4af37",
+    fontWeight: 700,
+    fontSize: "13px",
+  },
+};

@@ -1,210 +1,299 @@
-import { useState, useRef, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import axios from 'axios';
-import { Send, Sparkles, UtensilsCrossed, X, Gift, ShoppingBag, MapPin, Clock, ArrowLeft } from 'lucide-react';
-import './CustomerChat.css';
+import { useState, useEffect, useRef, useCallback } from "react";
+import axios from "axios";
 
-export default function CustomerChat() {
-  const { slug } = useParams();
-  const [cafe, setCafe] = useState(null);
-  const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
+const API_URL = "https://website-builder-122.onrender.com";
+
+export default function CustomerChat({ orderId, cafeName = "Cafe", initialMessages = [] }) {
+  const [messages, setMessages] = useState(initialMessages);
+  const [orderStatus, setOrderStatus] = useState("new");
+  const [riderPhone, setRiderPhone] = useState("");
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
   const bottomRef = useRef(null);
 
-  useEffect(() => {
-    axios.get(`https://website-builder-122.onrender.com/api/cafes/${slug}`).then((res) => {
-      const data = res.data;
-      setCafe(data);
-      setMessages([
-        {
-          role: 'model',
-          text: `Welcome to ${data.name} ✨\nOrder directly at real menu prices (0% extra app fees!).\n\n🎁 Free ${data.freeGiftItem} on orders above ₹${data.freeGiftThreshold}.\n\nWhat would you like to order today?`
+  const loadOrderThread = useCallback(async () => {
+    if (!orderId) return;
+    try {
+      const res = await axios.get(`${API_URL}/api/orders/${orderId}`, {
+        withCredentials: true,
+      });
+      const order = res.data?.order || res.data;
+      if (!order) return;
+      setMessages(Array.isArray(order.messages) ? order.messages : []);
+      if (order.status) setOrderStatus(order.status);
+      if (order.riderPhone) setRiderPhone(order.riderPhone);
+    } catch {
+      try {
+        const trackRes = await axios.get(`${API_URL}/api/track/${orderId}`);
+        const order = trackRes.data?.order;
+        if (order) {
+          if (order.status) setOrderStatus(order.status);
+          if (order.riderPhone) setRiderPhone(order.riderPhone);
         }
-      ]);
-    });
-  }, [slug]);
+      } catch {
+        // Keep existing UI state on transient network errors
+      }
+    }
+  }, [orderId]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
+    loadOrderThread();
+    const timer = setInterval(loadOrderThread, 5000);
+    return () => clearInterval(timer);
+  }, [loadOrderThread]);
 
-  const sendMessage = async (customText) => {
-    const text = (customText ?? input).trim();
-    if (!text || loading || !cafe) return;
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
 
-    const updated = [...messages, { role: 'user', text }];
-    setMessages(updated);
-    setInput('');
-    setLoading(true);
+  const handleSend = async (e) => {
+    e.preventDefault();
+    const text = input.trim();
+    if (!text || !orderId || sending) return;
+
+    setSending(true);
+    setInput("");
+
+    const optimisticMsg = {
+      _id: `temp-${Date.now()}`,
+      sender: "customer",
+      type: "text",
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticMsg]);
 
     try {
-      const res = await axios.post('https://website-builder-122.onrender.com/api/chat', {
-        messages: updated,
-        cafeSlug: cafe.slug
-      });
-      setMessages([...updated, { role: 'model', text: res.data.reply }]);
+      const res = await axios.post(
+        `${API_URL}/api/orders/${orderId}/messages`,
+        { sender: "customer", type: "text", text },
+        { withCredentials: true }
+      );
+      if (Array.isArray(res.data?.messages)) {
+        setMessages(res.data.messages);
+      } else {
+        loadOrderThread();
+      }
     } catch {
-      setMessages([...updated, { role: 'model', text: '⚠️ Connection issue. Please try again.' }]);
+      try {
+        await axios.post(`${API_URL}/api/chat/${orderId}`, {
+          sender: "customer",
+          text,
+        });
+        loadOrderThread();
+      } catch (err) {
+        console.error("Failed to send chat message:", err);
+      }
     } finally {
-      setLoading(false);
+      setSending(false);
     }
   };
 
-  if (!cafe) return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>Loading Café...</div>;
-
-  const availableMenu = (cafe.menu || []).filter((item) => item.available);
+  const trackUrl = orderId ? `${window.location.origin}/track/${orderId}` : "";
 
   return (
-    <div className="storefront-shell">
-      <nav className="top-navbar">
-        <div className="nav-inner">
-          <div className="brand-block">
-            <Link to="/" style={{ color: '#111', display: 'flex', alignItems: 'center' }}><ArrowLeft size={18} /></Link>
-            <span className="live-dot" />
-            <div>
-              <h1 className="brand-title">{cafe.name}</h1>
-              <p className="brand-meta">
-                <span><MapPin size={12} /> {cafe.address}</span>
-                <span>•</span>
-                <span><Clock size={12} /> {cafe.timings}</span>
-              </p>
-            </div>
+    <div style={styles.wrapper}>
+      <div style={styles.header}>
+        <div>
+          <div style={styles.title}>{cafeName} — Order Chat</div>
+          <div style={styles.subtitle}>
+            Status: <strong style={{ color: "#d4af37" }}>{orderStatus}</strong>
+            {riderPhone ? ` • Rider: +91${riderPhone}` : ""}
           </div>
-
-          <button className="mobile-menu-trigger" onClick={() => setShowMobileMenu(true)}>
-            <UtensilsCrossed size={14} /> Menu
-          </button>
         </div>
-      </nav>
-
-      <div className="offer-banner">
-        <Gift size={15} color="#D4AF37" />
-        <span>Free <strong>{cafe.freeGiftItem}</strong> on direct orders above <strong>₹{cafe.freeGiftThreshold}</strong></span>
+        {trackUrl && (
+          <a
+            href={trackUrl}
+            target="_blank"
+            rel="noreferrer"
+            style={styles.mapBadge}
+          >
+            Live Map
+          </a>
+        )}
       </div>
 
-      <main className="main-workspace">
-        <aside className="desktop-menu-panel">
-          <div className="panel-header">
-            <div className="panel-title-group">
-              <ShoppingBag size={18} color="#C59B27" />
-              <h2>Direct Menu</h2>
-            </div>
-            <span className="price-badge">15–20% Lower Than Apps</span>
+      <div style={styles.feed}>
+        {messages.length === 0 ? (
+          <div style={styles.empty}>
+            No updates yet. Dispatching or messages from the cafe will appear here.
           </div>
+        ) : (
+          messages.map((msg, idx) => {
+            const isCustomer = msg.sender === "customer";
+            const isTracking = msg.type === "live_tracking";
 
-          <div className="desktop-menu-list" style={{ marginTop: '14px' }}>
-            {availableMenu.map((item, idx) => (
-              <div key={item._id || idx} className="menu-item-card">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <img
-                    src={item.image || 'https://unsplash.com'}
-                    alt={item.name}
-                    style={{
-                      width: '54px',
-                      height: '54px',
-                      borderRadius: '12px',
-                      objectFit: 'cover',
-                      border: '1px solid rgba(197, 155, 39, 0.35)',
-                      flexShrink: 0
-                    }}
-                  />
-                  <div>
-                    <p className="menu-item-name">{item.name}</p>
-                    <p className="menu-item-cat">{item.category}</p>
-                  </div>
-                </div>
-                <div className="menu-item-right">
-                  <span className="menu-item-price">₹{item.price}</span>
-                  <button className="add-item-btn" onClick={() => sendMessage(`Add 1 ${item.name}`)}>+ Add</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </aside>
-
-        <section className="chat-panel">
-          <div className="chat-panel-header">
-            <div>
-              <span className="chat-kicker">AI Order Concierge</span>
-              <h2 className="chat-heading" style={{ color: '#fff' }}>Chat to Order in 10 Seconds</h2>
-            </div>
-            <span className="lang-pill">EN • HI • ODIA</span>
-          </div>
-
-          <div className="chat-stream">
-            {messages.map((msg, idx) => (
-              <div key={idx} className={`msg-row ${msg.role}`}>
-                <div className={`msg-bubble ${msg.role}`}>{msg.text}</div>
-              </div>
-            ))}
-            {loading && (
-              <div className="msg-row model">
-                <div className="typing-badge"><Sparkles size={14} /> Typing...</div>
-              </div>
-            )}
-            <div ref={bottomRef} />
-          </div>
-
-          <form className="chat-form" onSubmit={(e) => { e.preventDefault(); sendMessage(); }}>
-            <input
-              type="text"
-              className="chat-input"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Type your order (e.g., 2 Paneer Roll)..."
-            />
-            <button type="submit" className="send-btn" disabled={loading || !input.trim()}>
-              <Send size={17} />
-            </button>
-          </form>
-        </section>
-      </main>
-
-      {showMobileMenu && (
-        <div className="modal-backdrop">
-          <div className="modal-box">
-            <div className="modal-header">
-              <div className="modal-title"><ShoppingBag size={17} color="#C59B27" /><span>Direct Menu</span></div>
-              <button className="close-btn" onClick={() => setShowMobileMenu(false)}><X size={16} /></button>
-            </div>
-            <div className="modal-list">
-              {availableMenu.map((item, idx) => (
-                <div key={item._id || idx} className="menu-item-card">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <img
-                      src={item.image || 'https://unsplash.com'}
-                      alt={item.name}
-                      style={{
-                        width: '50px',
-                        height: '50px',
-                        borderRadius: '10px',
-                        objectFit: 'cover',
-                        border: '1px solid rgba(197, 155, 39, 0.35)',
-                        flexShrink: 0
-                      }}
-                    />
-                    <div>
-                      <p className="menu-item-name">{item.name}</p>
-                      <p className="menu-item-cat">{item.category}</p>
+            if (isTracking) {
+              const cardTrackUrl = msg.trackUrl || trackUrl;
+              return (
+                <div key={msg._id || idx} style={styles.trackingCard}>
+                  <div style={styles.trackingBadge}>RIDER DISPATCHED</div>
+                  <p style={styles.trackingText}>
+                    {msg.text ||
+                      "Your rider is on the way! Tap below to watch live GPS on the map."}
+                  </p>
+                  {msg.customerLocation?.lat != null && (
+                    <div style={styles.coordsNote}>
+                      Destination locked: {Number(msg.customerLocation.lat).toFixed(4)},{" "}
+                      {Number(msg.customerLocation.lng).toFixed(4)}
                     </div>
-                  </div>
-                  <div className="menu-item-right">
-                    <span className="menu-item-price">₹{item.price}</span>
-                    <button
-                      className="add-item-btn"
-                      onClick={() => { setShowMobileMenu(false); sendMessage(`Add 1 ${item.name}`); }}
+                  )}
+                  {cardTrackUrl && (
+                    <a
+                      href={cardTrackUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={styles.trackingLink}
                     >
-                      + Add
-                    </button>
-                  </div>
+                      Track Rider Live →
+                    </a>
+                  )}
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+              );
+            }
+
+            return (
+              <div
+                key={msg._id || idx}
+                style={{
+                  ...styles.bubble,
+                  ...(isCustomer ? styles.customerBubble : styles.systemBubble),
+                }}
+              >
+                <div style={styles.senderLabel}>
+                  {isCustomer ? "You" : msg.sender === "rider" ? "Rider" : "Cafe"}
+                </div>
+                <div style={styles.bubbleText}>{msg.text}</div>
+              </div>
+            );
+          })
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      <form onSubmit={handleSend} style={styles.form}>
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Message the cafe or rider..."
+          style={styles.input}
+        />
+        <button type="submit" disabled={sending} style={styles.sendBtn}>
+          {sending ? "..." : "Send"}
+        </button>
+      </form>
     </div>
   );
 }
+
+const styles = {
+  wrapper: {
+    display: "flex",
+    flexDirection: "column",
+    height: "460px",
+    backgroundColor: "#111113",
+    border: "1px solid #27272a",
+    borderRadius: "12px",
+    overflow: "hidden",
+    color: "#f5f5f5",
+    fontFamily: "system-ui, -apple-system, sans-serif",
+  },
+  header: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: "12px 16px",
+    borderBottom: "1px solid #27272a",
+    backgroundColor: "#151518",
+  },
+  title: { fontWeight: 700, fontSize: "15px", color: "#d4af37" },
+  subtitle: { fontSize: "12px", color: "#a1a1aa", marginTop: "2px" },
+  mapBadge: {
+    padding: "6px 12px",
+    borderRadius: "8px",
+    backgroundColor: "#d4af37",
+    color: "#111111",
+    fontWeight: 700,
+    fontSize: "12px",
+    textDecoration: "none",
+  },
+  feed: {
+    flex: 1,
+    overflowY: "auto",
+    padding: "14px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+  },
+  empty: { color: "#71717a", fontSize: "13px", textAlign: "center", marginTop: "32px" },
+  trackingCard: {
+    backgroundColor: "#18181b",
+    border: "1px solid #d4af37",
+    borderRadius: "10px",
+    padding: "12px",
+  },
+  trackingBadge: {
+    display: "inline-block",
+    fontSize: "10px",
+    fontWeight: 800,
+    letterSpacing: "0.06em",
+    color: "#111111",
+    backgroundColor: "#d4af37",
+    padding: "2px 8px",
+    borderRadius: "999px",
+    marginBottom: "6px",
+  },
+  trackingText: { margin: "0 0 6px", fontSize: "13px", color: "#f4f4f5" },
+  coordsNote: { fontSize: "11px", color: "#a1a1aa", marginBottom: "8px" },
+  trackingLink: {
+    display: "inline-block",
+    color: "#d4af37",
+    fontWeight: 700,
+    fontSize: "13px",
+    textDecoration: "none",
+  },
+  bubble: {
+    maxWidth: "82%",
+    padding: "10px 12px",
+    borderRadius: "10px",
+    fontSize: "13px",
+  },
+  customerBubble: {
+    alignSelf: "flex-end",
+    backgroundColor: "#27272a",
+    border: "1px solid #d4af37",
+  },
+  systemBubble: {
+    alignSelf: "flex-start",
+    backgroundColor: "#18181b",
+    border: "1px solid #27272a",
+  },
+  senderLabel: { fontSize: "10px", color: "#a1a1aa", marginBottom: "3px", fontWeight: 700 },
+  bubbleText: { color: "#f5f5f5", whiteSpace: "pre-wrap" },
+  form: {
+    display: "flex",
+    gap: "8px",
+    padding: "10px 12px",
+    borderTop: "1px solid #27272a",
+    backgroundColor: "#151518",
+  },
+  input: {
+    flex: 1,
+    padding: "9px 12px",
+    borderRadius: "8px",
+    border: "1px solid #3f3f46",
+    backgroundColor: "#09090b",
+    color: "#ffffff",
+    fontSize: "13px",
+  },
+  sendBtn: {
+    padding: "9px 16px",
+    borderRadius: "8px",
+    border: "none",
+    backgroundColor: "#d4af37",
+    color: "#111111",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+};
