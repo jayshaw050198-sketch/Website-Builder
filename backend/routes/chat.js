@@ -46,7 +46,7 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "Valid cafeSlug and messages are required." });
     }
 
-    const availableMenu = cafe.menu.filter((m) => m.available);
+    const availableMenu = (cafe.menu || []).filter((m) => m.available);
 
     const systemInstruction = `
 You are the AI Order Concierge for "${cafe.name}" (${cafe.address}).
@@ -63,13 +63,29 @@ RULES:
 `;
 
     const firstUserIdx = messages.findIndex((m) => m.role === "user");
-    const contents = (firstUserIdx >= 0 ? messages.slice(firstUserIdx) : messages).map((m) => ({
-      role: m.role === "user" ? "user" : "model",
-      parts: [{ text: m.text }],
-    }));
+    const rawSlice = firstUserIdx >= 0 ? messages.slice(firstUserIdx) : messages;
 
-    const models = ["gemini-2.5-flash", "gemini-3.5-flash-lite"];
+    const contents = [];
+    for (const m of rawSlice) {
+      const text = String(m?.text || "").trim();
+      if (!text) continue;
+      const role = m.role === "user" ? "user" : "model";
+      const prev = contents[contents.length - 1];
+      if (prev && prev.role === role) {
+        prev.parts[0].text += `\n${text}`;
+      } else {
+        contents.push({ role, parts: [{ text }] });
+      }
+    }
+
+    if (contents.length === 0) {
+      return res.status(400).json({ error: "At least one non-empty message is required." });
+    }
+
+    const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"];
     let response;
+    let lastError;
+
     for (const model of models) {
       try {
         response = await ai.models.generateContent({
@@ -83,9 +99,19 @@ RULES:
         });
         break;
       } catch (err) {
+        lastError = err;
+        console.error(`Model ${model} failed:`, err.status, err.message);
         if ([503, 429, 404].includes(err.status) || err.message?.includes("fetch failed")) continue;
         throw err;
       }
+    }
+
+    if (!response) {
+      console.error("All models failed. Last error:", lastError?.message);
+      return res.status(503).json({
+        reply: "⚠️ AI is busy right now—please try again in a moment.",
+        orderCreated: false,
+      });
     }
 
     const call = response?.functionCalls?.[0];
@@ -111,7 +137,15 @@ RULES:
       });
     }
 
-    return res.json({ reply: response?.text || "Please repeat that.", orderCreated: false });
+    if (!response.text) {
+      console.error("Empty model text. Candidates:", JSON.stringify(response.candidates || []));
+      return res.json({
+        reply: "⚠️ I didn't catch a clear reply from the assistant. Please try sending your message again.",
+        orderCreated: false,
+      });
+    }
+
+    return res.json({ reply: response.text, orderCreated: false });
   } catch (err) {
     console.error("Chat Error:", err.message);
     return res.json({ reply: "⚠️ Network is slow—please tap Send again.", orderCreated: false });
