@@ -220,12 +220,17 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     }
   };
 
-  const handleAddDish = (e) => {
+ const handleAddDish = (e) => {
     e.preventDefault();
     if (!newDish.name.trim() || !newDish.price) return;
     saveMenuToDB([
       ...menuItems,
-      { name: newDish.name.trim(), price: Number(newDish.price), image: newDish.image || "" },
+      {
+        name: newDish.name.trim(),
+        price: Number(newDish.price),
+        image: newDish.image || "",
+        available: true,
+      },
     ]);
   };
 
