@@ -135,6 +135,7 @@ export default function App() {
         <Route path="/track/:orderId" element={<OrderTracking />} />
         <Route path="/rider-dashboard" element={<RiderDashboard />} />
         <Route path="/:slug" element={<CustomerChat />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 
       <FloatingNav />
