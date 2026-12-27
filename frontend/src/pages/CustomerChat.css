@@ -2,13 +2,13 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-ivory);
-  color: var(--text-black);
+  background-color: var(--bg-ivory, #faf8f3);
+  color: var(--text-black, #111111);
 }
 
 .top-navbar {
-  background-color: var(--surface-white);
-  border-bottom: 1px solid var(--border-light);
+  background-color: var(--surface-white, #ffffff);
+  border-bottom: 1px solid var(--border-light, #e8e2d5);
   padding: 14px 24px;
   position: sticky;
   top: 0;
@@ -31,10 +31,10 @@
 }
 
 .brand-title {
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: "Playfair Display", Georgia, serif;
   font-size: 22px;
   font-weight: 700;
-  color: var(--text-black);
+  color: var(--text-black, #111111);
   line-height: 1.1;
 }
 
@@ -44,7 +44,7 @@
   flex-wrap: wrap;
   gap: 8px;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--text-muted, #5c5850);
   margin-top: 3px;
 }
 
@@ -60,9 +60,9 @@
   gap: 6px;
   padding: 8px 14px;
   border-radius: 999px;
-  background-color: var(--text-black);
+  background-color: var(--text-black, #111111);
   color: #ffffff;
-  border: 1px solid var(--gold-primary);
+  border: 1px solid var(--gold-primary, #c59b27);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -73,7 +73,7 @@
   background-size: 200% auto;
   animation: goldShimmer 5s linear infinite;
   padding: 10px 16px;
-  border-bottom: 1.5px solid var(--gold-primary);
+  border-bottom: 1.5px solid var(--gold-primary, #c59b27);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -97,17 +97,19 @@
   grid-template-columns: 1fr 1.15fr;
   gap: 24px;
   align-items: stretch;
+  min-height: 0;
 }
 
 .desktop-menu-panel {
-  background-color: var(--surface-white);
-  border: 1px solid var(--border-light);
+  background-color: var(--surface-white, #ffffff);
+  border: 1px solid var(--border-light, #e8e2d5);
   border-radius: 26px;
   padding: 24px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card, 0 6px 20px rgba(17, 17, 17, 0.06));
   display: flex;
   flex-direction: column;
   height: calc(100vh - 155px);
+  min-height: 0;
   animation: fadeSlideUp 0.45s ease-out;
 }
 
@@ -117,7 +119,7 @@
   justify-content: space-between;
   gap: 10px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--border-light, #e8e2d5);
 }
 
 .panel-title-group {
@@ -127,7 +129,7 @@
 }
 
 .panel-title-group h2 {
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: "Playfair Display", Georgia, serif;
   font-size: 20px;
   font-weight: 700;
 }
@@ -135,29 +137,31 @@
 .price-badge {
   font-size: 11px;
   font-weight: 700;
-  color: var(--gold-dark);
-  background-color: var(--gold-soft);
+  color: var(--gold-dark, #9a7416);
+  background-color: var(--gold-soft, #fbf6e9);
   padding: 5px 10px;
   border-radius: 999px;
 }
 
 .desktop-menu-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-right: 4px;
+  padding: 14px 4px 0 0;
 }
 
 .chat-panel {
-  background-color: var(--surface-white);
-  border: 1.5px solid var(--gold-border);
+  background-color: var(--surface-white, #ffffff);
+  border: 1.5px solid var(--gold-border, #dfc782);
   border-radius: 26px;
-  box-shadow: var(--shadow-luxury);
+  box-shadow: var(--shadow-luxury, 0 14px 32px rgba(17, 17, 17, 0.12));
   display: flex;
   flex-direction: column;
   height: calc(100vh - 155px);
+  min-height: 0;
   overflow: hidden;
   animation: fadeSlideUp 0.5s ease-out;
 }
@@ -165,7 +169,7 @@
 .chat-panel-header {
   padding: 16px 22px;
   background-color: #111111;
-  border-bottom: 1.5px solid var(--gold-primary);
+  border-bottom: 1.5px solid var(--gold-primary, #c59b27);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -183,6 +187,7 @@
   font-size: 16px;
   font-weight: 700;
   margin-top: 2px;
+  color: #ffffff;
 }
 
 .lang-pill {
@@ -197,6 +202,7 @@
 
 .chat-stream {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 20px;
   background-color: #fcfbf9;
@@ -225,30 +231,31 @@
   font-size: 14px;
   line-height: 1.55;
   white-space: pre-line;
+  word-wrap: break-word;
 }
 
 .msg-bubble.user {
   background: linear-gradient(135deg, #161616, #2b261d);
   color: #ffffff;
-  border: 1px solid var(--gold-primary);
+  border: 1px solid var(--gold-primary, #c59b27);
   font-weight: 500;
   border-bottom-right-radius: 5px;
   box-shadow: 0 6px 18px rgba(17, 17, 17, 0.12);
 }
 
 .msg-bubble.model {
-  background-color: var(--surface-white);
-  color: var(--text-black);
-  border: 1px solid var(--border-light);
-  border-left: 3px solid var(--gold-primary);
+  background-color: var(--surface-white, #ffffff);
+  color: var(--text-black, #111111);
+  border: 1px solid var(--border-light, #e8e2d5);
+  border-left: 3px solid var(--gold-primary, #c59b27);
   border-bottom-left-radius: 5px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card, 0 6px 20px rgba(17, 17, 17, 0.06));
 }
 
 .typing-badge {
-  background-color: var(--surface-white);
-  border: 1px solid var(--gold-border);
-  color: var(--gold-dark);
+  background-color: var(--surface-white, #ffffff);
+  border: 1px solid var(--gold-border, #dfc782);
+  color: var(--gold-dark, #9a7416);
   padding: 10px 15px;
   border-radius: 18px;
   font-size: 12px;
@@ -256,12 +263,13 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  align-self: flex-start;
 }
 
 .chat-form {
   padding: 14px 18px;
-  background-color: var(--surface-white);
-  border-top: 1px solid var(--border-light);
+  background-color: var(--surface-white, #ffffff);
+  border-top: 1px solid var(--border-light, #e8e2d5);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -269,8 +277,9 @@
 
 .chat-input {
   flex: 1;
-  background-color: var(--bg-ivory);
-  color: var(--text-black);
+  min-width: 0;
+  background-color: var(--bg-ivory, #faf8f3);
+  color: var(--text-black, #111111);
   border: 1px solid rgba(17, 17, 17, 0.12);
   padding: 13px 18px;
   border-radius: 999px;
@@ -280,14 +289,15 @@
 }
 
 .chat-input:focus {
-  background-color: var(--surface-white);
-  border-color: var(--gold-primary);
+  background-color: var(--surface-white, #ffffff);
+  border-color: var(--gold-primary, #c59b27);
   box-shadow: 0 0 0 3px rgba(197, 155, 39, 0.15);
 }
 
 .send-btn {
   width: 44px;
   height: 44px;
+  flex-shrink: 0;
   border-radius: 50%;
   border: none;
   background: linear-gradient(135deg, #d4af37, #b58d1e);
@@ -307,17 +317,18 @@
 .menu-item-card {
   padding: 14px 16px;
   border-radius: 16px;
-  background-color: var(--bg-ivory);
-  border: 1px solid var(--border-light);
+  background-color: var(--bg-ivory, #faf8f3);
+  border: 1px solid var(--border-light, #e8e2d5);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   transition: 0.2s;
 }
 
 .menu-item-card:hover {
-  background-color: var(--surface-white);
-  border-color: var(--gold-primary);
+  background-color: var(--surface-white, #ffffff);
+  border-color: var(--gold-primary, #c59b27);
   transform: translateY(-2px);
 }
 
@@ -328,7 +339,7 @@
 
 .menu-item-cat {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--text-muted, #5c5850);
   margin-top: 2px;
 }
 
@@ -336,18 +347,19 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .menu-item-price {
   font-size: 14px;
   font-weight: 700;
-  color: var(--gold-dark);
+  color: var(--gold-dark, #9a7416);
 }
 
 .add-item-btn {
   padding: 7px 14px;
   border-radius: 999px;
-  border: 1.5px solid var(--gold-primary);
+  border: 1.5px solid var(--gold-primary, #c59b27);
   background-color: #ffffff;
   color: #111111;
   font-size: 12px;
@@ -376,8 +388,8 @@
 .modal-box {
   width: 100%;
   max-width: 440px;
-  background-color: var(--surface-white);
-  border: 1.5px solid var(--gold-primary);
+  background-color: var(--surface-white, #ffffff);
+  border: 1.5px solid var(--gold-primary, #c59b27);
   border-radius: 26px;
   overflow: hidden;
   animation: modalPop 0.3s ease-out;
@@ -385,7 +397,7 @@
 
 .modal-header {
   padding: 18px 20px;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--border-light, #e8e2d5);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -395,14 +407,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: "Playfair Display", Georgia, serif;
   font-size: 18px;
   font-weight: 700;
 }
 
 .close-btn {
-  background: var(--bg-ivory);
-  border: 1px solid var(--border-light);
+  background: var(--bg-ivory, #faf8f3);
+  border: 1px solid var(--border-light, #e8e2d5);
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -438,7 +450,7 @@
     max-width: 100%;
   }
   .chat-panel {
-    height: calc(100vh - 96px);
+    height: calc(100dvh - 108px);
     border-radius: 0;
     border: none;
     box-shadow: none;
