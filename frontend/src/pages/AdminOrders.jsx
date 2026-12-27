@@ -42,11 +42,15 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   const [tableNumber, setTableNumber] = useState("1");
   const qrRef = useRef(null);
 
-  const cafeSlug = business?.slug || business?.username || "cafe";
-  const baseUrl = window.location.origin;
-  const qrUrl = tableNumber.trim()
-    ? `${baseUrl}/chat/${encodeURIComponent(cafeSlug)}?table=${encodeURIComponent(tableNumber.trim())}`
-    : `${baseUrl}/chat/${encodeURIComponent(cafeSlug)}`;
+const cafeSlug = String(business?.slug || "").trim();
+const cleanTable = String(tableNumber || "").trim();
+const baseUrl = window.location.origin;
+
+const qrUrl = cafeSlug
+  ? cleanTable
+    ? `${baseUrl}/${encodeURIComponent(cafeSlug)}?table=${encodeURIComponent(cleanTable)}`
+    : `${baseUrl}/${encodeURIComponent(cafeSlug)}`
+  : "";
 
   const fetchOrders = useCallback(async () => {
     try {

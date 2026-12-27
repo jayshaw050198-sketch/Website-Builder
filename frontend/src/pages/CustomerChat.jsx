@@ -6,11 +6,12 @@ import "./CustomerChat.css";
 const API_BASE = "https://website-builder-122.onrender.com/api";
 
 export default function CustomerChat() {
-  const { cafeSlug } = useParams();
+  const { slug } = useParams();
   const [searchParams] = useSearchParams();
-  const tableNumber = searchParams.get("table");
+  const tableNumber = searchParams.get("table")?.trim() || null;
 
   const [cafe, setCafe] = useState(null);
+  const [error, setError] = useState("");
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -18,8 +19,15 @@ export default function CustomerChat() {
 
   useEffect(() => {
     const fetchCafe = async () => {
+      if (!slug) {
+        setError("No cafe slug found in URL.");
+        return;
+      }
+
       try {
-        const res = await axios.get(`${API_BASE}/cafes/${cafeSlug}`);
+        setError("");
+        setCafe(null);
+        const res = await axios.get(`${API_BASE}/cafes/${encodeURIComponent(slug)}`);
         setCafe(res.data);
 
         const welcomeText = tableNumber
@@ -28,11 +36,16 @@ export default function CustomerChat() {
 
         setMessages([{ role: "model", text: welcomeText }]);
       } catch (err) {
+        const msg =
+          err.response?.data?.error ||
+          `Could not load cafe "${slug}" (HTTP ${err.response?.status || "network error"}).`;
+        setError(msg);
         console.error("Failed to load cafe:", err);
       }
     };
+
     fetchCafe();
-  }, [cafeSlug, tableNumber]);
+  }, [slug, tableNumber]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -41,7 +54,7 @@ export default function CustomerChat() {
   const sendMessage = async (e) => {
     e?.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || loading || !cafe) return;
 
     const updated = [...messages, { role: "user", text: trimmed }];
     setMessages(updated);
@@ -50,9 +63,9 @@ export default function CustomerChat() {
 
     try {
       const res = await axios.post(`${API_BASE}/chat`, {
-        cafeSlug,
+        cafeSlug: cafe.slug || slug,
         messages: updated,
-        tableNumber: tableNumber || null,
+        tableNumber,
       });
 
       setMessages([...updated, { role: "model", text: res.data.reply }]);
@@ -74,8 +87,13 @@ export default function CustomerChat() {
     <div className="chat-container">
       <div className="chat-header">
         <div>
-          <h2>{cafe ? cafe.name : "Loading..."}</h2>
-          {tableNumber && <span className="table-badge">Table #{tableNumber}</span>}
+          <h2>{error ? "Cafe Not Found" : cafe ? cafe.name : "Loading..."}</h2>
+          {tableNumber && !error && (
+            <span className="table-badge">Table #{tableNumber}</span>
+          )}
+          {error && (
+            <p style={{ fontSize: 12, color: "#c0392b", marginTop: 4 }}>{error}</p>
+          )}
         </div>
       </div>
 
@@ -101,7 +119,10 @@ export default function CustomerChat() {
 
       <div className="chat-messages">
         {messages.map((m, idx) => (
-          <div key={idx} className={`msg ${m.role === "user" ? "msg-user" : "msg-model"}`}>
+          <div
+            key={idx}
+            className={`msg ${m.role === "user" ? "msg-user" : "msg-model"}`}
+          >
             {m.text}
           </div>
         ))}
@@ -112,11 +133,18 @@ export default function CustomerChat() {
       <form className="chat-input-bar" onSubmit={sendMessage}>
         <input
           type="text"
-          placeholder="Type your order (English / Hindi / Odia)..."
+          placeholder={
+            cafe
+              ? "Type your order (English / Hindi / Odia)..."
+              : error
+              ? "Cafe unavailable"
+              : "Loading cafe menu..."
+          }
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          disabled={!cafe || loading}
         />
-        <button type="submit" disabled={loading}>
+        <button type="submit" disabled={!cafe || loading}>
           Send
         </button>
       </form>
