@@ -12,14 +12,16 @@ const app = express();
 app.set("trust proxy", 1);
 
 const PORT = process.env.PORT || 5000;
-const PUBLIC_ORIGIN =
-  process.env.PUBLIC_BACKEND_URL || "https://website-builder-122.onrender.com";
+const PUBLIC_ORIGIN = (
+  process.env.PUBLIC_BACKEND_URL || "https://website-builder-122.onrender.com"
+).replace(/\/$/, "");
 
 const uploadsDir = path.join(__dirname, "uploads");
 fs.mkdirSync(uploadsDir, { recursive: true });
 
 const allowedOrigins = [
-  "https://do-crazy-business.onrender.com/",
+  "https://do-crazy-business.onrender.com",
+  "https://website-builder-1-fmlx.onrender.com",
   "http://localhost:5173",
   "http://localhost:3000",
 ];
@@ -27,7 +29,8 @@ const allowedOrigins = [
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
+      const normalized = origin ? origin.replace(/\/$/, "") : "";
+      if (!origin || allowedOrigins.includes(normalized)) {
         return callback(null, true);
       }
       return callback(new Error("Not allowed by CORS"));
@@ -63,7 +66,7 @@ const toHttpsUploadUrl = (url = "") => {
 
 app.locals.toHttpsUploadUrl = toHttpsUploadUrl;
 
-// Optional response normalizer for cafe payloads before sending JSON
+// Response normalizer for cafe payloads before sending JSON
 app.use((req, res, next) => {
   const originalJson = res.json.bind(res);
   res.json = (payload) => {
@@ -94,7 +97,7 @@ app.get("/health", (req, res) => {
   res.json({ ok: true, dbState: mongoose.connection.readyState });
 });
 
-// Routes (adjust filenames if yours differ)
+// Routes
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/cafes", require("./routes/cafes"));
 app.use("/api/orders", require("./routes/orders"));
