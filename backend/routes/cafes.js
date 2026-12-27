@@ -20,10 +20,11 @@ router.get('/', async (req, res) => {
 router.get('/:slug', async (req, res) => {
   try {
     const slug = String(req.params.slug || '').trim().toLowerCase();
-    const cafe = await Business.findOne({ slug }).select('-pinHash');
+    const cafe = await Business.findOne({ slug }).select('-pinHash').lean();
     if (!cafe) return res.status(404).json({ error: 'Café not found.' });
     return res.json(cafe);
-  } catch {
+  } catch (err) {
+    console.error('GET /api/cafes/:slug failed:', err);
     return res.status(500).json({ error: 'Failed to load café.' });
   }
 });
