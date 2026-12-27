@@ -10,17 +10,12 @@ import {
   CheckCircle2,
   Clock,
   QrCode,
+  Store,
 } from "lucide-react";
+import { compressImageFile, toSafeImageUrl } from "../utils/imageUpload";
 import "./AdminOrders.css";
 
 const API_URL = "https://website-builder-122.onrender.com";
-
-const toSafeImageUrl = (url = "") => {
-  if (!url) return "";
-  if (url.startsWith("data:") || url.startsWith("blob:")) return url;
-  if (url.startsWith("/uploads/")) return `${API_URL}${url}`;
-  return url.replace(/^http:\/\//i, "https://");
-};
 
 const STATUS_FILTERS = [
   { value: "all", label: "All Orders" },
@@ -54,6 +49,21 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   const [menuItems, setMenuItems] = useState(business?.menu || []);
   const [newDish, setNewDish] = useState({ name: "", price: "", image: "" });
   const [savingMenu, setSavingMenu] = useState(false);
+  const [uploadingDishImage, setUploadingDishImage] = useState(false);
+
+  const [detailsForm, setDetailsForm] = useState({
+    name: business?.name || "",
+    address: business?.address || "",
+    timings: business?.timings || "",
+    freeGiftThreshold: business?.freeGiftThreshold ?? "",
+    freeGiftItem: business?.freeGiftItem || "",
+    deliveryRule: business?.deliveryRule || "",
+    coverImage: business?.coverImage || business?.image || "",
+  });
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [detailsStatus, setDetailsStatus] = useState("");
+  const [detailsError, setDetailsError] = useState("");
 
   const [tableNumber, setTableNumber] = useState("1");
   const qrRef = useRef(null);
@@ -92,10 +102,20 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   }, [fetchOrders]);
 
   useEffect(() => {
-    if (business?.menu) setMenuItems(business.menu);
-    if (business?.riderPhone) {
+    if (!business) return;
+    if (business.menu) setMenuItems(business.menu);
+    if (business.riderPhone) {
       setSavedRiderPhone(String(business.riderPhone).replace(/\D/g, "").slice(-10));
     }
+    setDetailsForm({
+      name: business.name || "",
+      address: business.address || "",
+      timings: business.timings || "",
+      freeGiftThreshold: business.freeGiftThreshold ?? "",
+      freeGiftItem: business.freeGiftItem || "",
+      deliveryRule: business.deliveryRule || "",
+      coverImage: business.coverImage || business.image || "",
+    });
   }, [business]);
 
   const handleLogin = async (e) => {
@@ -223,12 +243,74 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
     }
   };
 
-  const handleImagePick = (e) => {
+  const handleCoverImageChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => setNewDish((prev) => ({ ...prev, image: reader.result }));
-    reader.readAsDataURL(file);
+    setUploadingCover(true);
+    setDetailsError("");
+    setDetailsStatus("");
+    try {
+      const compressed = await compressImageFile(file, 1200, 0.78);
+      setDetailsForm((prev) => ({ ...prev, coverImage: compressed }));
+    } catch (err) {
+      setDetailsError(err.message || "Could not process cover image.");
+    } finally {
+      setUploadingCover(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleSaveDetails = async (e) => {
+    e.preventDefault();
+    if (uploadingCover || savingDetails) return;
+    setSavingDetails(true);
+    setDetailsError("");
+    setDetailsStatus("");
+
+    try {
+      const payload = {
+        name: detailsForm.name.trim(),
+        address: detailsForm.address.trim(),
+        timings: detailsForm.timings.trim(),
+        freeGiftThreshold:
+          detailsForm.freeGiftThreshold === ""
+            ? null
+            : Number(detailsForm.freeGiftThreshold),
+        freeGiftItem: detailsForm.freeGiftItem.trim(),
+        deliveryRule: detailsForm.deliveryRule.trim(),
+        coverImage: detailsForm.coverImage,
+      };
+
+      const res = await axios.put(`${API_URL}/api/cafes/details`, payload, {
+        withCredentials: true,
+      });
+
+      const updated = res.data?.business || res.data;
+      if (onBusinessUpdate && updated) onBusinessUpdate(updated);
+      setDetailsStatus("Café details and cover image saved.");
+    } catch (err) {
+      setDetailsError(
+        err.response?.data?.error ||
+          `Failed to save (HTTP ${err.response?.status || "network error"}).`
+      );
+    } finally {
+      setSavingDetails(false);
+    }
+  };
+
+  const handleImagePick = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingDishImage(true);
+    try {
+      const compressed = await compressImageFile(file, 900, 0.75);
+      setNewDish((prev) => ({ ...prev, image: compressed }));
+    } catch (err) {
+      alert(err.message || "Could not process dish image.");
+    } finally {
+      setUploadingDishImage(false);
+      e.target.value = "";
+    }
   };
 
   const saveMenuToDB = async (updatedMenu) => {
@@ -239,7 +321,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
         { menu: updatedMenu },
         { withCredentials: true }
       );
-      setMenuItems(updatedMenu);
+      setMenuItems(res.data?.menu || updatedMenu);
       if (onBusinessUpdate && res.data?.business) onBusinessUpdate(res.data.business);
       setNewDish({ name: "", price: "", image: "" });
     } catch (err) {
@@ -251,7 +333,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
 
   const handleAddDish = (e) => {
     e.preventDefault();
-    if (!newDish.name.trim() || !newDish.price) return;
+    if (!newDish.name.trim() || !newDish.price || uploadingDishImage) return;
     saveMenuToDB([
       ...menuItems,
       {
@@ -333,6 +415,7 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
 
   const totalRevenue = orders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
   const activeDeliveries = orders.filter((o) => o.status === "out_for_delivery").length;
+  const coverPreviewSrc = toSafeImageUrl(detailsForm.coverImage);
 
   return (
     <div className="admin-page">
@@ -357,6 +440,13 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
               onClick={() => setActiveTab("menu")}
             >
               Menu ({menuItems.length})
+            </button>
+            <button
+              type="button"
+              className={`filter-tab ${activeTab === "details" ? "active" : ""}`}
+              onClick={() => setActiveTab("details")}
+            >
+              Café Details
             </button>
             <button
               type="button"
@@ -584,8 +674,12 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                 required
               />
               <input type="file" accept="image/*" onChange={handleImagePick} />
-              <button type="submit" className="rider-save-btn" disabled={savingMenu}>
-                {savingMenu ? "Saving..." : "Add Dish"}
+              <button
+                type="submit"
+                className="rider-save-btn"
+                disabled={savingMenu || uploadingDishImage}
+              >
+                {uploadingDishImage ? "Compressing..." : savingMenu ? "Saving..." : "Add Dish"}
               </button>
             </form>
 
@@ -601,6 +695,9 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
                         height: 140,
                         objectFit: "cover",
                         borderRadius: 12,
+                      }}
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
                       }}
                     />
                   )}
@@ -618,6 +715,104 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
               ))}
             </div>
           </section>
+        ) : activeTab === "details" ? (
+          <form onSubmit={handleSaveDetails} className="order-card">
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Store size={18} color="#C59B27" />
+              <div className="order-customer">Café Details &amp; Cover Image</div>
+            </div>
+
+            <div style={{ display: "grid", gap: 10 }}>
+              <input
+                type="text"
+                className="rider-input"
+                placeholder="Café Name"
+                value={detailsForm.name}
+                onChange={(e) => setDetailsForm((p) => ({ ...p, name: e.target.value }))}
+                required
+              />
+              <input
+                type="text"
+                className="rider-input"
+                placeholder="Address (e.g. Civil Township, Rourkela)"
+                value={detailsForm.address}
+                onChange={(e) => setDetailsForm((p) => ({ ...p, address: e.target.value }))}
+              />
+              <input
+                type="text"
+                className="rider-input"
+                placeholder="Timings (e.g. 9 AM - 11 PM)"
+                value={detailsForm.timings}
+                onChange={(e) => setDetailsForm((p) => ({ ...p, timings: e.target.value }))}
+              />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                <input
+                  type="number"
+                  min="0"
+                  className="rider-input"
+                  placeholder="Free Gift Threshold (₹)"
+                  value={detailsForm.freeGiftThreshold}
+                  onChange={(e) =>
+                    setDetailsForm((p) => ({ ...p, freeGiftThreshold: e.target.value }))
+                  }
+                />
+                <input
+                  type="text"
+                  className="rider-input"
+                  placeholder="Free Gift Item (e.g. Brownie)"
+                  value={detailsForm.freeGiftItem}
+                  onChange={(e) =>
+                    setDetailsForm((p) => ({ ...p, freeGiftItem: e.target.value }))
+                  }
+                />
+              </div>
+              <input
+                type="text"
+                className="rider-input"
+                placeholder="Delivery Rule"
+                value={detailsForm.deliveryRule}
+                onChange={(e) =>
+                  setDetailsForm((p) => ({ ...p, deliveryRule: e.target.value }))
+                }
+              />
+              <input type="file" accept="image/*" onChange={handleCoverImageChange} />
+            </div>
+
+            {coverPreviewSrc && (
+              <img
+                src={coverPreviewSrc}
+                alt="Café cover preview"
+                style={{
+                  width: "100%",
+                  maxHeight: 220,
+                  objectFit: "cover",
+                  borderRadius: 12,
+                }}
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+              />
+            )}
+
+            {detailsError && <div className="error-banner">{detailsError}</div>}
+            {detailsStatus && (
+              <div style={{ color: "#15803d", fontSize: 13, fontWeight: 600 }}>
+                {detailsStatus}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="rider-save-btn"
+              disabled={uploadingCover || savingDetails}
+            >
+              {uploadingCover
+                ? "Compressing cover..."
+                : savingDetails
+                ? "Saving..."
+                : "Save Café Details"}
+            </button>
+          </form>
         ) : (
           <section className="order-card" ref={qrRef}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
