@@ -66,13 +66,24 @@ const toHttpsUploadUrl = (url = "") => {
 
 app.locals.toHttpsUploadUrl = toHttpsUploadUrl;
 
-// Response normalizer for cafe payloads before sending JSON
+// Safe response normalizer: serialize Mongoose docs/ObjectIds first, then rewrite URLs
 app.use((req, res, next) => {
   const originalJson = res.json.bind(res);
   res.json = (payload) => {
+    if (payload === undefined || payload === null) {
+      return originalJson(payload);
+    }
+
+    let plain;
+    try {
+      plain = JSON.parse(JSON.stringify(payload));
+    } catch {
+      return originalJson(payload);
+    }
+
     const normalize = (value) => {
       if (Array.isArray(value)) return value.map(normalize);
-      if (value && typeof value === "object" && !(value instanceof Date)) {
+      if (value && typeof value === "object") {
         const out = {};
         for (const [k, v] of Object.entries(value)) {
           if (
@@ -88,7 +99,8 @@ app.use((req, res, next) => {
       }
       return value;
     };
-    return originalJson(normalize(payload));
+
+    return originalJson(normalize(plain));
   };
   next();
 });
