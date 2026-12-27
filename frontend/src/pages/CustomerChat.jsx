@@ -4,6 +4,14 @@ import axios from "axios";
 import "./CustomerChat.css";
 
 const API_BASE = "https://website-builder-122.onrender.com/api";
+const BACKEND_ORIGIN = "https://website-builder-122.onrender.com";
+
+const toSafeImageUrl = (url = "") => {
+  if (!url) return "";
+  if (url.startsWith("data:") || url.startsWith("blob:")) return url;
+  if (url.startsWith("/uploads/")) return `${BACKEND_ORIGIN}${url}`;
+  return url.replace(/^http:\/\//i, "https://");
+};
 
 export default function CustomerChat() {
   const { slug } = useParams();
@@ -108,7 +116,7 @@ export default function CustomerChat() {
                 className="menu-chip"
                 onClick={() => setInput(`Add 1 ${item.name}`)}
               >
-                {item.image && <img src={item.image} alt={item.name} />}
+                {item.image && <img src={toSafeImageUrl(item.image)} alt={item.name} />}
                 <span>
                   {item.name} — ₹{item.price}
                 </span>

@@ -46,7 +46,6 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "Valid cafeSlug and messages are required." });
     }
 
-    // Strip Base64 image & _id so the prompt stays tiny and fast
     const availableMenu = (cafe.menu || [])
       .filter((m) => m.available !== false)
       .map(({ name, price, category }) => ({

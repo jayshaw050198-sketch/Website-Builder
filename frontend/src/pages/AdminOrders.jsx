@@ -1,10 +1,26 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import axios from "axios";
 import { QRCodeCanvas } from "qrcode.react";
-import { Gift, MapPin, Phone, Truck, RefreshCw, CheckCircle2, Clock, QrCode } from "lucide-react";
+import {
+  Gift,
+  MapPin,
+  Phone,
+  Truck,
+  RefreshCw,
+  CheckCircle2,
+  Clock,
+  QrCode,
+} from "lucide-react";
 import "./AdminOrders.css";
 
 const API_URL = "https://website-builder-122.onrender.com";
+
+const toSafeImageUrl = (url = "") => {
+  if (!url) return "";
+  if (url.startsWith("data:") || url.startsWith("blob:")) return url;
+  if (url.startsWith("/uploads/")) return `${API_URL}${url}`;
+  return url.replace(/^http:\/\//i, "https://");
+};
 
 const STATUS_FILTERS = [
   { value: "all", label: "All Orders" },
@@ -42,15 +58,14 @@ export default function AdminOrders({ business, onBusinessUpdate, onLogout }) {
   const [tableNumber, setTableNumber] = useState("1");
   const qrRef = useRef(null);
 
-const cafeSlug = String(business?.slug || "").trim();
-const cleanTable = String(tableNumber || "").trim();
-const baseUrl = window.location.origin;
-
-const qrUrl = cafeSlug
-  ? cleanTable
-    ? `${baseUrl}/${encodeURIComponent(cafeSlug)}?table=${encodeURIComponent(cleanTable)}`
-    : `${baseUrl}/${encodeURIComponent(cafeSlug)}`
-  : "";
+  const cafeSlug = String(business?.slug || "").trim();
+  const cleanTable = String(tableNumber || "").trim();
+  const baseUrl = window.location.origin;
+  const qrUrl = cafeSlug
+    ? cleanTable
+      ? `${baseUrl}/${encodeURIComponent(cafeSlug)}?table=${encodeURIComponent(cleanTable)}`
+      : `${baseUrl}/${encodeURIComponent(cafeSlug)}`
+    : "";
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -251,12 +266,13 @@ const qrUrl = cafeSlug
   const handleDeleteDish = (idx) => saveMenuToDB(menuItems.filter((_, i) => i !== idx));
 
   const handleDownloadQR = () => {
+    if (!qrUrl) return;
     const canvas = qrRef.current?.querySelector("canvas");
     if (!canvas) return;
     const pngUrl = canvas.toDataURL("image/png");
     const link = document.createElement("a");
     link.href = pngUrl;
-    link.download = `${cafeSlug}-table-${tableNumber.trim() || "general"}-qr.png`;
+    link.download = `${cafeSlug}-table-${cleanTable || "general"}-qr.png`;
     link.click();
   };
 
@@ -578,7 +594,7 @@ const qrUrl = cafeSlug
                 <div key={idx} className="order-card">
                   {item.image && (
                     <img
-                      src={item.image}
+                      src={toSafeImageUrl(item.image)}
                       alt={item.name}
                       style={{
                         width: "100%",
@@ -608,29 +624,45 @@ const qrUrl = cafeSlug
               <QrCode size={18} color="#C59B27" />
               <div className="order-customer">Table QR Code Generator</div>
             </div>
-            <div className="rider-setup-sub">
-              Print and place this QR on each table. Customers open your AI chat directly for{" "}
-              <strong>{business?.name || cafeSlug}</strong>.
-            </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-              <input
-                type="text"
-                className="rider-input"
-                placeholder="Table no. (e.g. 1, 2, Counter)"
-                value={tableNumber}
-                onChange={(e) => setTableNumber(e.target.value)}
-              />
-              <button type="button" className="rider-save-btn" onClick={handleDownloadQR}>
-                Download PNG
-              </button>
-            </div>
+            {!qrUrl ? (
+              <div className="error-banner">
+                Slug missing on business profile. Save the cafe slug before generating QR codes.
+              </div>
+            ) : (
+              <>
+                <div className="rider-setup-sub">
+                  Print and place this QR on each table. Customers open your AI chat directly for{" "}
+                  <strong>{business?.name || cafeSlug}</strong>.
+                </div>
 
-            <div style={{ padding: 12, background: "#fff", borderRadius: 12, width: "fit-content" }}>
-              <QRCodeCanvas value={qrUrl} size={220} includeMargin={true} />
-            </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+                  <input
+                    type="text"
+                    className="rider-input"
+                    placeholder="Table no. (e.g. 1, 2, Counter)"
+                    value={tableNumber}
+                    onChange={(e) => setTableNumber(e.target.value)}
+                  />
+                  <button type="button" className="rider-save-btn" onClick={handleDownloadQR}>
+                    Download PNG
+                  </button>
+                </div>
 
-            <div style={{ fontSize: 12, wordBreak: "break-all", opacity: 0.85 }}>{qrUrl}</div>
+                <div
+                  style={{
+                    padding: 12,
+                    background: "#fff",
+                    borderRadius: 12,
+                    width: "fit-content",
+                  }}
+                >
+                  <QRCodeCanvas value={qrUrl} size={220} includeMargin={true} />
+                </div>
+
+                <div style={{ fontSize: 12, wordBreak: "break-all", opacity: 0.85 }}>{qrUrl}</div>
+              </>
+            )}
           </section>
         )}
       </div>
