@@ -51,7 +51,7 @@ export default function CafeDirectory() {
     <div className="directory-page">
       <header className="directory-header">
         <div className="directory-kicker">Rourkela Direct Ordering</div>
-        <h1 className="directory-title">0% Commission Cafés</h1>
+        <h1 className="directory-title">Get Food in a Affortable price...</h1>
         <p className="directory-subtitle">
           Order directly via AI concierge for dine-in QR tables or local delivery.
         </p>
