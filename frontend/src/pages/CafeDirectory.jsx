@@ -1,96 +1,127 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import axios from 'axios';
-import { Search, MapPin, Clock, Gift, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
-import './CafeDirectory.css';
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import axios from "axios";
+import { MapPin, Clock, Sparkles, ArrowRight, QrCode } from "lucide-react";
+import "./CafeDirectory.css";
+
+const API_BASE = "https://website-builder-122.onrender.com/api";
+const BACKEND_ORIGIN = "https://website-builder-122.onrender.com";
+
+const toSafeImageUrl = (url = "") => {
+  if (!url) return "";
+  if (url.startsWith("data:") || url.startsWith("blob:")) return url;
+  if (url.startsWith("/uploads/")) return `${BACKEND_ORIGIN}${url}`;
+  return url.replace(/^http:\/\//i, "https://");
+};
 
 export default function CafeDirectory() {
   const [cafes, setCafes] = useState([]);
-  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    axios
-      .get('https://website-builder-122.onrender.com/api/cafes')
-      .then((res) => setCafes(Array.isArray(res.data) ? res.data : []))
-      .finally(() => setLoading(false));
+    let active = true;
+
+    const loadCafes = async () => {
+      try {
+        setError("");
+        const res = await axios.get(`${API_BASE}/cafes`);
+        if (!active) return;
+        const list = Array.isArray(res.data)
+          ? res.data
+          : Array.isArray(res.data?.cafes)
+          ? res.data.cafes
+          : [];
+        setCafes(list);
+      } catch (err) {
+        if (!active) return;
+        setError(err.response?.data?.error || "Could not load cafes right now.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadCafes();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const filtered = cafes.filter(
-    (c) =>
-      c.name?.toLowerCase().includes(search.toLowerCase()) ||
-      c.address?.toLowerCase().includes(search.toLowerCase())
-  );
-
   return (
-    <div className="dir-page">
-      <nav className="dir-navbar">
-        <div className="dir-nav-inner">
-          <div className="dir-brand">
-            <span className="live-dot" />
-            <span className="dir-logo">Rourkela Direct</span>
-          </div>
-          <span className="dir-badge">
-            <ShieldCheck size={14} /> 0% Commission • Real Menu Prices
-          </span>
-        </div>
-      </nav>
-
-      <header className="dir-hero">
-        <span className="dir-kicker">Order Directly From Partner Kitchens</span>
-        <h1 className="dir-title">Skip App Markups. Chat &amp; Order Direct.</h1>
-        <div className="dir-search-box">
-          <Search size={18} className="dir-search-icon" />
-          <input
-            type="text"
-            placeholder="Search café name or area (e.g., Jaya Cafe, Koelnagar)..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="dir-search-input"
-          />
-        </div>
+    <div className="directory-page">
+      <header className="directory-header">
+        <div className="directory-kicker">Rourkela Direct Ordering</div>
+        <h1 className="directory-title">0% Commission Cafés</h1>
+        <p className="directory-subtitle">
+          Order directly via AI concierge for dine-in QR tables or local delivery.
+        </p>
       </header>
 
-      <main className="dir-main">
-        {loading ? (
-          <div className="dir-empty">Loading partner cafés...</div>
-        ) : filtered.length === 0 ? (
-          <div className="dir-empty">
-            No cafés onboarded yet. Add your first café in{' '}
-            <Link to="/admin" style={{ color: '#9E7916', fontWeight: 700 }}>Owner Admin (/admin)</Link>.
-          </div>
-        ) : (
-          <div className="dir-grid">
-            {filtered.map((cafe) => (
-              <div key={cafe._id} className="cafe-card">
-                <div>
-                  <img
-                    src={cafe.coverImage || 'https://unsplash.com'}
-                    alt={cafe.name}
-                    style={{ width: '100%', height: '165px', objectFit: 'cover', borderRadius: '16px', marginBottom: '14px' }}
-                  />
+      {error && <div className="directory-error">{error}</div>}
+
+      {loading ? (
+        <div className="directory-loading">Loading cafés...</div>
+      ) : cafes.length === 0 ? (
+        <div className="directory-empty">No cafés listed yet.</div>
+      ) : (
+        <main className="directory-grid">
+          {cafes.map((cafe, idx) => {
+            const slug = String(cafe.slug || "").trim();
+            const imageSrc = toSafeImageUrl(
+              cafe.coverImage || cafe.image || cafe.logo || cafe.menu?.[0]?.image || ""
+            );
+
+            return (
+              <article key={cafe._id || slug || idx} className="cafe-card">
+                {imageSrc && (
+                  <div className="cafe-card-media">
+                    <img src={imageSrc} alt={cafe.name || "Café"} loading="lazy" />
+                  </div>
+                )}
+
+                <div className="cafe-card-body">
                   <div className="cafe-card-top">
-                    <span className="cafe-pill"><Sparkles size={12} /> AI Live</span>
-                    <span className="cafe-dish-count">{cafe.menu?.filter((m) => m.available).length || 0} Dishes</span>
+                    <h2 className="cafe-name">{cafe.name}</h2>
+                    {cafe.freeGiftItem && cafe.freeGiftThreshold ? (
+                      <span className="cafe-perk">
+                        <Sparkles size={13} /> Free {cafe.freeGiftItem} ₹{cafe.freeGiftThreshold}+
+                      </span>
+                    ) : null}
                   </div>
-                  <h2 className="cafe-card-name">{cafe.name}</h2>
-                  <div className="cafe-card-details">
-                    <p><MapPin size={14} color="#C59B27" /> {cafe.address}</p>
-                    <p><Clock size={14} color="#C59B27" /> {cafe.timings}</p>
-                  </div>
-                  <div className="cafe-perk-box">
-                    <Gift size={15} color="#9E7916" />
-                    <span>Free <strong>{cafe.freeGiftItem}</strong> on orders ₹{cafe.freeGiftThreshold}+</span>
-                  </div>
+
+                  {cafe.address && (
+                    <div className="cafe-meta">
+                      <MapPin size={14} />
+                      <span>{cafe.address}</span>
+                    </div>
+                  )}
+
+                  {cafe.timings && (
+                    <div className="cafe-meta">
+                      <Clock size={14} />
+                      <span>{cafe.timings}</span>
+                    </div>
+                  )}
+
+                  {slug ? (
+                    <div className="cafe-actions">
+                      <Link to={`/${encodeURIComponent(slug)}`} className="cafe-cta-primary">
+                        Order Now <ArrowRight size={15} />
+                      </Link>
+                      <Link
+                        to={`/${encodeURIComponent(slug)}?table=1`}
+                        className="cafe-cta-secondary"
+                      >
+                        <QrCode size={14} /> Table 1
+                      </Link>
+                    </div>
+                  ) : null}
                 </div>
-                <Link to={`/${cafe.slug}`} className="cafe-order-btn">
-                  Order Direct via AI Chat <ArrowRight size={16} />
-                </Link>
-              </div>
-            ))}
-          </div>
-        )}
-      </main>
+              </article>
+            );
+          })}
+        </main>
+      )}
     </div>
   );
 }

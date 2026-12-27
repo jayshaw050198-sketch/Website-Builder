@@ -1,62 +1,127 @@
-const dns = require("dns");
 require("dotenv").config();
-dns.setDefaultResultOrder("ipv4first");
-dns.setServers(["8.8.8.8", "1.1.1.1"]);
-
+const path = require("path");
+const fs = require("fs");
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
-const helmet = require("helmet");
-const path = require("path");
 
 const app = express();
 
-// 1. Security & parsers
-app.use(helmet({ crossOriginResourcePolicy: false }));
+// Trust Render's HTTPS reverse proxy so req.protocol / generated URLs respect TLS
+app.set("trust proxy", 1);
+
+const PORT = process.env.PORT || 5000;
+const PUBLIC_ORIGIN =
+  process.env.PUBLIC_BACKEND_URL || "https://website-builder-122.onrender.com";
+
+const uploadsDir = path.join(__dirname, "uploads");
+fs.mkdirSync(uploadsDir, { recursive: true });
+
+const allowedOrigins = [
+  "https://website-builder-1-fmlx.onrender.com",
+  "http://localhost:5173",
+  "http://localhost:3000",
+];
+
 app.use(
   cors({
-    origin: [
-      "https://website-builder-1-fmlx.onrender.com",
-      "https://website-builder-122.onrender.com",
-      "http://localhost:5173",
-    ],
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Not allowed by CORS"));
+    },
     credentials: true,
   })
 );
-app.use(express.json({ limit: "15mb" }));
-app.use(express.urlencoded({ limit: "15mb", extended: true }));
+
 app.use(cookieParser());
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
-// 2. Uploaded assets
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+// Serve uploaded images with explicit HTTPS-safe headers
+app.use(
+  "/uploads",
+  express.static(uploadsDir, {
+    maxAge: "7d",
+    setHeaders(res) {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    },
+  })
+);
 
-// 3. API routes
-app.use("/api/auth", require("./routes/auth"));
-app.use("/api/cafes", require("./routes/cafes"));
-app.use("/api/chat", require("./routes/chat"));
-app.use("/api/orders", require("./routes/orders"));
-app.use("/api/upload", require("./routes/upload"));
-app.use("/api/track", require("./routes/tracking"));
+// Helper for routes/controllers when building or normalizing upload URLs
+const toHttpsUploadUrl = (url = "") => {
+  if (typeof url !== "string" || !url) return url;
+  if (url.startsWith("/uploads/")) return `${PUBLIC_ORIGIN}${url}`;
+  return url.replace(
+    /^http:\/\/(website-builder-122\.onrender\.com)/i,
+    "https://$1"
+  );
+};
 
-// 4. SPA static build & fallback (must come AFTER /api and /uploads)
-const distDir = path.join(__dirname, "../frontend/dist");
-app.use(express.static(distDir));
+app.locals.toHttpsUploadUrl = toHttpsUploadUrl;
+
+// Optional response normalizer for cafe payloads before sending JSON
 app.use((req, res, next) => {
-  if (req.method !== "GET" || req.path.startsWith("/api")) return next();
-  res.sendFile(path.join(distDir, "index.html"));
+  const originalJson = res.json.bind(res);
+  res.json = (payload) => {
+    const normalize = (value) => {
+      if (Array.isArray(value)) return value.map(normalize);
+      if (value && typeof value === "object" && !(value instanceof Date)) {
+        const out = {};
+        for (const [k, v] of Object.entries(value)) {
+          if (
+            ["image", "coverImage", "logo"].includes(k) &&
+            typeof v === "string"
+          ) {
+            out[k] = toHttpsUploadUrl(v);
+          } else {
+            out[k] = normalize(v);
+          }
+        }
+        return out;
+      }
+      return value;
+    };
+    return originalJson(normalize(payload));
+  };
+  next();
 });
 
-const PORT = process.env.PORT || 5000;
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => {
-    console.log("MongoDB Connected");
-    app.listen(PORT, () => {
-      console.log(`Server running on http://localhost:${PORT}`);
-    });
-  })
-  .catch((err) => {
-    console.error("MongoDB connection error:", err);
-    process.exit(1);
+app.get("/health", (req, res) => {
+  res.json({ ok: true, dbState: mongoose.connection.readyState });
+});
+
+// Routes (adjust filenames if yours differ)
+app.use("/api/auth", require("./routes/auth"));
+app.use("/api/cafes", require("./routes/cafes"));
+app.use("/api/orders", require("./routes/orders"));
+app.use("/api/chat", require("./routes/chat"));
+
+// Central error handler
+app.use((err, req, res, next) => {
+  console.error("Server error:", err.message);
+  const status = err.status || err.statusCode || 500;
+  res.status(status).json({
+    error: err.message || "Internal server error",
   });
+});
+
+async function start() {
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI is missing in environment variables.");
+  }
+  await mongoose.connect(process.env.MONGO_URI);
+  console.log("MongoDB connected");
+
+  app.listen(PORT, () => {
+    console.log(`Server listening on port ${PORT}`);
+  });
+}
+
+start().catch((err) => {
+  console.error("Failed to start server:", err);
+  process.exit(1);
+});
