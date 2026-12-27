@@ -13,7 +13,7 @@ app.set("trust proxy", 1);
 
 const PORT = process.env.PORT || 5000;
 const PUBLIC_ORIGIN =
-  process.env.PUBLIC_BACKEND_URL || "https://do-crazy-business.onrender.com/";
+  process.env.PUBLIC_BACKEND_URL || "https://website-builder-122.onrender.com";
 
 const uploadsDir = path.join(__dirname, "uploads");
 fs.mkdirSync(uploadsDir, { recursive: true });
