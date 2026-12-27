@@ -19,7 +19,7 @@ const uploadsDir = path.join(__dirname, "uploads");
 fs.mkdirSync(uploadsDir, { recursive: true });
 
 const allowedOrigins = [
-  "https://website-builder-1-fmlx.onrender.com",
+  "https://do-crazy-business.onrender.com/",
   "http://localhost:5173",
   "http://localhost:3000",
 ];
