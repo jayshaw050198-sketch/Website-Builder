@@ -412,3 +412,145 @@
   border-color: #15803d;
   font-weight: 700;
 }
+
+
+
+
+
+
+/* Import AFTER your existing admin CSS */
+
+/* ---------- Layout fixes ---------- */
+.admin-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding-top: 14px;
+  background: var(--bg-ivory);
+}
+
+.kpi-value,
+.order-total { font-variant-numeric: lining-nums tabular-nums; }
+
+/* Large panels (menu, details, QR) shouldn't jump on hover */
+section.order-card,
+form.order-card { justify-content: flex-start; }
+section.order-card:hover,
+form.order-card:hover { transform: none; }
+
+/* Cards that only display numbers shouldn't look clickable */
+.kpi-card:hover { transform: none; }
+
+/* QR tab: controls on the left, code on the right */
+.qr-layout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 32px;
+}
+.qr-info { display: flex; flex-direction: column; gap: 16px; flex: 1 1 300px; }
+
+.qr-frame {
+  position: relative;
+  overflow: hidden;
+  padding: 14px;
+  background: #fff;
+  border-radius: 18px;
+  border: 2px solid var(--gold-primary);
+  box-shadow: var(--shadow-luxury);
+  line-height: 0;
+}
+
+/* ---------- Keyboard focus and press feedback ---------- */
+.admin-page button:focus-visible,
+.admin-page a:focus-visible,
+.admin-page input:focus-visible {
+  outline: 3px solid var(--gold-primary);
+  outline-offset: 2px;
+}
+
+.rider-input { transition: border-color .2s, box-shadow .2s; }
+.rider-input:focus { box-shadow: 0 0 0 4px rgba(197, 155, 39, .18); }
+
+.admin-page button:not(:disabled):active,
+.btn-call:active { transform: scale(.96); }
+
+.admin-page button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ---------- Animations ---------- */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(.94); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes scan {
+  from { transform: translateY(0); }
+  to   { transform: translateY(250px); }
+}
+@keyframes attention {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(197, 155, 39, .45); }
+  50%      { box-shadow: 0 0 0 7px rgba(197, 155, 39, 0); }
+}
+
+/* Tab content and order cards enter softly.
+   "backwards" keeps hover transforms working afterwards. */
+section.order-card,
+form.order-card,
+.orders-grid > * { animation: rise .35s ease-out backwards; }
+
+.orders-grid > :nth-child(2) { animation-delay: .06s; }
+.orders-grid > :nth-child(3) { animation-delay: .12s; }
+.orders-grid > :nth-child(4) { animation-delay: .18s; }
+.orders-grid > :nth-child(n+5) { animation-delay: .24s; }
+
+/* Sync icon turns on hover */
+.sync-btn:hover svg.lucide-refresh-cw { animation: spin .7s ease; }
+
+/* A gold line sweeps over the QR once when the tab opens */
+.qr-frame::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 0;
+  height: 3px;
+  background: var(--gold-primary);
+  box-shadow: 0 0 14px var(--gold-primary);
+  opacity: 0;
+  animation: scanShow 1.4s ease-in-out .3s, scan 1.4s ease-in-out .3s;
+}
+@keyframes scanShow { 10%, 90% { opacity: 1; } }
+
+/* New orders pulse so the kitchen notices them */
+.order-card.is-new { animation: rise .35s ease-out backwards, attention 1.8s ease-in-out 3; }
+
+/* Dispatch popup: add className="modal-backdrop" to the overlay */
+.modal-backdrop { animation: fade .2s ease-out; }
+.modal-backdrop > form { animation: pop .25s cubic-bezier(.2, .9, .3, 1.2); }
+
+.error-banner { animation: rise .25s ease-out; }
+
+/* ---------- Mobile ---------- */
+@media (max-width: 640px) {
+  .admin-header { position: static; }
+  .orders-grid { grid-template-columns: 1fr; }
+  .kpi-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .kpi-card { padding: 12px; border-radius: 14px; }
+  .kpi-value { font-size: 22px; }
+  .rider-setup-right { width: 100%; }
+  .rider-setup-right .rider-input { flex: 1; min-width: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-page *,
+  .admin-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
