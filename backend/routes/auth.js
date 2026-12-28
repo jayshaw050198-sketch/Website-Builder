@@ -14,9 +14,10 @@ const isProd =
 
 const cookieOptions = {
   httpOnly: true,
+  path: '/',
   sameSite: isProd ? 'none' : 'lax',
   secure: isProd,
-  maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
+  maxAge: 90 * 24 * 60 * 60 * 1000 // 90 days
 };
 
 
