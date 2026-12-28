@@ -16,8 +16,10 @@ const cookieOptions = {
   httpOnly: true,
   sameSite: isProd ? 'none' : 'lax',
   secure: isProd,
-  maxAge: 12 * 60 * 60 * 1000,
+  maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
 };
+
+
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -86,7 +88,7 @@ router.post('/login', loginLimiter, async (req, res) => {
         slug: business ? business.slug : null
       },
       process.env.JWT_SECRET,
-      { expiresIn: '12h' }
+      { expiresIn: '90d' }
     );
 
     res.cookie('admin_token', token, cookieOptions);
@@ -150,7 +152,7 @@ router.post('/setup', requireAdmin, async (req, res) => {
         slug: business.slug
       },
       process.env.JWT_SECRET,
-      { expiresIn: '12h' }
+      { expiresIn: '90d' }
     );
 
     res.cookie('admin_token', token, cookieOptions);
