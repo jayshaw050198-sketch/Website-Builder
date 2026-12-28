@@ -7,7 +7,7 @@ function requireAdmin(req, res, next) {
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.admin = decoded;
-    req.businessId = decoded.businessId || null;
+   req.businessId = decoded.businessId || decoded.cafeId || decoded.id || decoded._id || null;
     next();
   } catch {
     return res.status(401).json({ error: 'Session expired. Please log in again.' });

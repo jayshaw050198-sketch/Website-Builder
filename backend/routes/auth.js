@@ -7,13 +7,16 @@ const Business = require('../models/Business');
 const requireAdmin = require('../middleware/requireAdmin');
 
 const router = express.Router();
-const isProd = process.env.NODE_ENV === 'production';
+const isProd =
+  process.env.NODE_ENV === 'production' ||
+  Boolean(process.env.RENDER) ||
+  Boolean(process.env.PUBLIC_BACKEND_URL?.startsWith('https://'));
 
 const cookieOptions = {
   httpOnly: true,
   sameSite: isProd ? 'none' : 'lax',
   secure: isProd,
-  maxAge: 12 * 60 * 60 * 1000
+  maxAge: 12 * 60 * 60 * 1000,
 };
 
 const loginLimiter = rateLimit({
@@ -158,12 +161,17 @@ router.post('/setup', requireAdmin, async (req, res) => {
 });
 
 router.get('/me', requireAdmin, async (req, res) => {
-  const business = req.businessId
-    ? await Business.findById(req.businessId).select('-pinHash')
-    : null;
-  return res.json({ authenticated: true, needsSetup: !business, business });
-});
+  if (!req.businessId) {
+    return res.status(401).json({ authenticated: false, error: 'Missing session business' });
+  }
 
+  const business = await Business.findById(req.businessId).select('-pinHash');
+  if (!business) {
+    return res.status(404).json({ authenticated: false, needsSetup: true, business: null });
+  }
+
+  return res.json({ authenticated: true, needsSetup: false, business });
+});
 router.post('/logout', (req, res) => {
   res.clearCookie('admin_token', {
     httpOnly: true,
