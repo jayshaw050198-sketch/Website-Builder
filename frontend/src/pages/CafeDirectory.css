@@ -273,3 +273,68 @@
     transition: none !important;
   }
 }
+
+/* 3D-style coffee cup, top-right corner */
+.directory-page::after {
+  content: "";
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  width: 150px;
+  height: 150px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20200%22%3E%0A%3Cdefs%3E%0A%3ClinearGradient%20id%3D%22b%22%3E%3Cstop%20stop-color%3D%22%230b2a1d%22/%3E%3Cstop%20offset%3D%22.35%22%20stop-color%3D%22%232f8a62%22/%3E%3Cstop%20offset%3D%22.55%22%20stop-color%3D%22%231d6345%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23082016%22/%3E%3C/linearGradient%3E%0A%3ClinearGradient%20id%3D%22s%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23fff%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23d8c9a8%22/%3E%3C/linearGradient%3E%0A%3CradialGradient%20id%3D%22c%22%20cx%3D%22.4%22%20cy%3D%22.4%22%3E%3Cstop%20stop-color%3D%22%23c98a4b%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%234a2611%22/%3E%3C/radialGradient%3E%0A%3C/defs%3E%0A%3Cstyle%3Epath.t%7Bfill%3Anone%3Bstroke%3A%23b9a48c%3Bstroke-width%3A5%3Bstroke-linecap%3Around%3Bopacity%3A0%3Banimation%3Ar%202.4s%20ease-in-out%20infinite%7D%40keyframes%20r%7B0%25%7Bopacity%3A0%3Btransform%3AtranslateY%2810px%29%7D50%25%7Bopacity%3A.8%7D100%25%7Bopacity%3A0%3Btransform%3AtranslateY%28-10px%29%7D%7D%40media%20%28prefers-reduced-motion%3Areduce%29%7Bpath.t%7Banimation%3Anone%3Bopacity%3A.6%7D%7D%3C/style%3E%0A%3Cpath%20class%3D%22t%22%20d%3D%22M75%2055c-12-12%2012-20%200-34%22/%3E%3Cpath%20class%3D%22t%22%20style%3D%22animation-delay%3A.8s%22%20d%3D%22M98%2052c-12-12%2012-22%200-38%22/%3E%3Cpath%20class%3D%22t%22%20style%3D%22animation-delay%3A1.6s%22%20d%3D%22M121%2055c-12-12%2012-20%200-34%22/%3E%0A%3Cellipse%20cx%3D%2298%22%20cy%3D%22170%22%20rx%3D%2282%22%20ry%3D%2220%22%20fill%3D%22%23000%22%20opacity%3D%22.12%22/%3E%0A%3Cellipse%20cx%3D%2298%22%20cy%3D%22163%22%20rx%3D%2280%22%20ry%3D%2220%22%20fill%3D%22url%28%23s%29%22/%3E%0A%3Cellipse%20cx%3D%2298%22%20cy%3D%22160%22%20rx%3D%2254%22%20ry%3D%2211%22%20fill%3D%22%23cdbb95%22/%3E%0A%3Cpath%20d%3D%22M148%2086c42-6%2040%2048-10%2050%22%20fill%3D%22none%22%20stroke%3D%22%2314442f%22%20stroke-width%3D%2215%22%20stroke-linecap%3D%22round%22/%3E%0A%3Cpath%20d%3D%22M43%2075h110c0%2055-18%2088-55%2088s-55-33-55-88z%22%20fill%3D%22url%28%23b%29%22/%3E%0A%3Cpath%20d%3D%22M46%2098q52%2018%20104%200%22%20fill%3D%22none%22%20stroke%3D%22%23e0a100%22%20stroke-width%3D%226%22/%3E%0A%3Cellipse%20cx%3D%2298%22%20cy%3D%2275%22%20rx%3D%2255%22%20ry%3D%2217%22%20fill%3D%22url%28%23s%29%22/%3E%0A%3Cellipse%20cx%3D%2298%22%20cy%3D%2276%22%20rx%3D%2247%22%20ry%3D%2212%22%20fill%3D%22url%28%23c%29%22/%3E%0A%3Cpath%20d%3D%22M58%2090q3%2036%2020%2055%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%226%22%20stroke-linecap%3D%22round%22%20opacity%3D%22.3%22/%3E%0A%3C/svg%3E") center / contain no-repeat;
+  animation: dir-float 5s ease-in-out infinite;
+}
+@keyframes dir-float {
+  0%, 100% { transform: perspective(500px) rotateY(-18deg) translateY(0); }
+  50% { transform: perspective(500px) rotateY(18deg) translateY(-8px); }
+}
+@media (max-width: 1100px) {
+  .directory-page { padding-top: 116px; }
+  .directory-page::after { width: 96px; height: 96px; top: 12px; right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .directory-page::after { animation: none; }
+}
+
+/* Animated line under the cup */
+.directory-grid::before {
+  content: "Warm cups,\A quiet moments.";
+  white-space: pre;
+  position: absolute;
+  top: 168px;
+  right: 9px;
+  width: 180px;
+  text-align: center;
+  font: italic 700 19px/1.4 "Playfair Display", Georgia, serif;
+  background: linear-gradient(90deg, #7a5608, #14442f, #c4572b, #7a5608);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  pointer-events: none;
+  animation:
+    dir-write 2.4s steps(28) .4s backwards,
+    dir-shimmer 6s linear infinite,
+    dir-bob 5s ease-in-out infinite;
+}
+@keyframes dir-write {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: inset(0 0 0 0); }
+}
+@keyframes dir-shimmer { to { background-position: -300% 0; } }
+@keyframes dir-bob { 50% { transform: translateY(-5px); } }
+@media (max-width: 1100px) {
+  .directory-page { padding-top: 168px; }
+  .directory-grid::before { top: 112px; right: 0; width: 120px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .directory-grid::before { animation: none; }
+}
+
+/* Keep the cards clear of the cup text */
+.directory-grid::before { z-index: 5; }
+@media (min-width: 1101px) {
+  .directory-header { min-height: 210px; }
+}

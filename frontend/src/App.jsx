@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -18,9 +18,38 @@ import RiderDashboard from "./pages/RiderDashboard";
 
 const API_URL = "https://website-builder-122.onrender.com";
 
+function extractBusiness(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const biz = payload.business || payload.cafe || payload.data || payload;
+  if (biz && typeof biz === "object" && (biz._id || biz.id || biz.slug || biz.name)) {
+    return biz;
+  }
+  return null;
+}
+
 function ProtectedAdminRoute() {
   const [status, setStatus] = useState("checking"); // checking | guest | setup | authed
   const [business, setBusiness] = useState(null);
+
+  const refreshSession = useCallback(async () => {
+    setStatus("checking");
+    try {
+      const res = await axios.get(`${API_URL}/api/auth/me`, {
+        withCredentials: true,
+      });
+      if (res.data?.needsSetup) {
+        setBusiness(null);
+        setStatus("setup");
+      } else {
+        const biz = extractBusiness(res.data);
+        setBusiness(biz);
+        setStatus(biz ? "authed" : "setup");
+      }
+    } catch {
+      setBusiness(null);
+      setStatus("guest");
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -33,8 +62,9 @@ function ProtectedAdminRoute() {
           setBusiness(null);
           setStatus("setup");
         } else {
-          setBusiness(res.data?.business || null);
-          setStatus("authed");
+          const biz = extractBusiness(res.data);
+          setBusiness(biz);
+          setStatus(biz ? "authed" : "setup");
         }
       })
       .catch(() => {
@@ -67,9 +97,14 @@ function ProtectedAdminRoute() {
     return (
       <AdminLogin
         initialStep={status === "setup" ? "setup" : "login"}
-        onSuccess={(biz) => {
-          setBusiness(biz || null);
-          setStatus(biz ? "authed" : "setup");
+        onSuccess={async (payload) => {
+          const biz = extractBusiness(payload);
+          if (biz) {
+            setBusiness(biz);
+            setStatus("authed");
+            return;
+          }
+          await refreshSession();
         }}
       />
     );
@@ -79,8 +114,9 @@ function ProtectedAdminRoute() {
     <AdminOrders
       business={business}
       onBusinessUpdate={(biz) => {
-        setBusiness(biz);
-        if (!biz) setStatus("setup");
+        const normalized = extractBusiness(biz) || biz || null;
+        setBusiness(normalized);
+        if (!normalized) setStatus("setup");
       }}
       onLogout={() => {
         setBusiness(null);
